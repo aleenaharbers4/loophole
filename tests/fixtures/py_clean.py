@@ -275,3 +275,11 @@ import ctypes
 
 _lib = ctypes.CDLL("libm.so.6")  # clean: fixed path
 ctypes.cdll.LoadLibrary("libc.so.6")  # clean: fixed path
+
+# --- Issue #359: literal attribute names stay clean (DISP001-safe) ---
+name = getattr(user, "display_name")
+method = getattr(handler, "list_items")
+setattr(obj, "status", "active")
+obj.__getattribute__("name")
+import operator
+operator.attrgetter("name")(obj)
