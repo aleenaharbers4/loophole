@@ -437,7 +437,10 @@ CACHE_VERSION = 189
 # Version 192 was assigned for this PR by the maintainer (172 was below main's 181).
 CACHE_VERSION = 192
 # v203: broad Kubernetes capability grants must invalidate cached clean scans.
-CACHE_VERSION = 203
+# v204: REDOS001 now checks C# files (issue #912), so previously silent
+# new Regex / Regex.IsMatch literal nested-quantifier patterns are now
+# reported and caches need rescanning.
+CACHE_VERSION = 204
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -14077,6 +14080,9 @@ _REDOS_CONTEXT = {
                      r"(?:=~|!~|===?|\bwhen\b|\breturn\b|[=(:,;{]|\.\s*"
                      r"(?:match\??|gsub!?|sub!?|scan|split)\b)\s*\(?\s*/"),
     "rs": re.compile(r"(?:Regex|RegexBuilder)::new\s*\("),
+    "cs": re.compile(r"new\s+Regex\s*\(|"
+                     r"\bRegex\s*\.\s*(?:IsMatch|Match|Matches|Replace|"
+                     r"Split)\s*\("),
 }
 
 
@@ -14100,6 +14106,184 @@ def _string_literals(line):
             start = i + 1
         i += 1
     return lits
+
+
+def _cs_literal_spans(line):
+    """(start, end, interpolated, is_char) spans of C# literals on a line.
+
+    start/end index the text between the delimiters. Regular "..." uses
+    backslash escapes; a verbatim @"..." (also $@"..." / @$"...") escapes
+    a quote by doubling it and treats a backslash as ordinary text, so a
+    regex like `@"\\d+"` is the pattern `\\d+`. `interpolated` is True for
+    `$`-prefixed strings; whether the string actually has a live `{...}`
+    hole is left to the caller, which knows whether holes matter.
+    """
+    spans = []
+    i, n = 0, len(line)
+    while i < n:
+        ch = line[i]
+        if ch == "'":
+            # Char literal: `'"'` must not open a string.
+            j, closed = i + 1, False
+            while j < n:
+                if line[j] == "\\":
+                    j += 2
+                    continue
+                if line[j] == "'":
+                    spans.append((i + 1, j, False, True))
+                    j += 1
+                    closed = True
+                    break
+                j += 1
+            if not closed:
+                break
+            i = j
+            continue
+        interp = verbatim = False
+        if ch == '"':
+            start = i + 1
+        elif ch == "@" and line.startswith('"', i + 1):
+            verbatim, start = True, i + 2
+        elif ch == "$" and line.startswith('"', i + 1):
+            interp, start = True, i + 2
+        elif ch == "$" and line.startswith('@"', i + 1):
+            interp = verbatim = True
+            start = i + 3
+        elif ch == "@" and line.startswith('$"', i + 1):
+            interp = verbatim = True
+            start = i + 3
+        else:
+            i += 1
+            continue
+        j, closed = start, False
+        while j < n:
+            c = line[j]
+            if verbatim:
+                if c == '"':
+                    if j + 1 < n and line[j + 1] == '"':
+                        j += 2
+                        continue
+                    closed = True
+                    break
+                j += 1
+            else:
+                if c == "\\":
+                    j += 2
+                    continue
+                if c == '"':
+                    closed = True
+                    break
+                j += 1
+        if not closed:
+            break  # unterminated literal: nothing more can be read
+        spans.append((start, j, interp, False))
+        i = j + 1
+    return spans
+
+
+def _cs_string_literals(line):
+    """Contents of the C# string literals on a line.
+
+    Understands regular "..." (backslash escapes) and verbatim @"..."
+    ("" is an escaped quote, a backslash is ordinary text). A `$"..."`
+    string is skipped when it carries a live `{...}` interpolation — its
+    text is not a single literal pattern — while `$@"..."` with only
+    escaped braces is read like a verbatim literal.
+    """
+    lits = []
+    for start, end, interp, is_char in _cs_literal_spans(line):
+        if is_char:
+            continue
+        body = line[start:end]
+        if interp and re.search(r"(?<!\{)\{(?!\{)", body):
+            continue
+        lits.append(body)
+    return lits
+
+
+def _cs_blank_strings(line):
+    """C# line with literal text blanked, so a `;` or option name inside
+    a string is not read as code."""
+    chars = list(line)
+    for start, end, _interp, _is_char in _cs_literal_spans(line):
+        for pos in range(start, end):
+            chars[pos] = " "
+    return "".join(chars)
+
+
+_CS_REDOS_NEW_CALL = re.compile(r"new\s+Regex\s*\(")
+_CS_REDOS_STATIC_CALL = re.compile(
+    r"\bRegex\s*\.\s*(?:IsMatch|Match|Matches|Replace|Split)\s*\(")
+
+
+def _cs_call_paren_text(lines, start_idx, call, max_lines=5):
+    """Argument text of the call whose `(` ends `call`, reading at most
+    max_lines physical lines from `start_idx` until the parens balance."""
+    text = "\n".join(lines[start_idx:start_idx + max_lines])
+    spans = _cs_literal_spans(text)
+    si = 0
+    depth = 1
+    start = i = call.end()  # just past '('
+    while i < len(text):
+        while si < len(spans) and spans[si][1] <= i:
+            si += 1
+        if si < len(spans) and spans[si][0] <= i < spans[si][1]:
+            i = spans[si][1]
+            continue
+        ch = text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start:i]
+        i += 1
+    return text[start:]  # unterminated; return what we have
+
+
+def _cs_regex_calls(line):
+    """(match, pattern_arg_index) for the C# Regex calls starting on line.
+
+    A call shape quoted inside a string literal is text, not code.
+    """
+    calls = [(m, 0) for m in _CS_REDOS_NEW_CALL.finditer(line)
+             if not _in_string(line, m.start(), "cs")]
+    calls.extend((m, 1) for m in _CS_REDOS_STATIC_CALL.finditer(line)
+                 if not _in_string(line, m.start(), "cs"))
+    calls.sort(key=lambda item: item[0].start())
+    return calls
+
+
+def _cs_call_candidates(calls, lines, start_idx):
+    """Literal pattern arguments of the Regex calls in `calls`."""
+    cands = []
+    for call, arg_index in calls:
+        args = _cs_call_paren_text(lines, start_idx, call)
+        parts = _split_top_level_args(args)
+        if len(parts) > arg_index:
+            cands.extend(_cs_string_literals(parts[arg_index]))
+    return cands
+
+
+def _cs_nonbacktracking_statement(lines, start_idx, call_start=0,
+                                  max_lines=5):
+    """True when the statement the call starts in uses
+    RegexOptions.NonBacktracking before its terminating ';'.
+
+    The statement may span several physical lines; string text is
+    blanked first so a pattern cannot fake the option name.
+    """
+    text = []
+    for idx in range(start_idx, min(start_idx + max_lines, len(lines))):
+        code = _cs_blank_strings(_code_line(lines[idx], "cs"))
+        if idx == start_idx:
+            code = code[call_start:]
+        semi = code.find(";")
+        if semi != -1:
+            text.append(code[:semi])
+            break
+        text.append(code)
+    return re.search(r"\bNonBacktracking\b", "\n".join(text)) is not None
 
 
 def _nested_quantifier(rx):
@@ -14229,14 +14413,27 @@ def rule_REDOS001(ctx):
     for i, line in enumerate(ctx.lines, 1):
         if ctx.lang == "rb":
             line = _rb_code_line(line)
+        elif ctx.lang == "cs":
+            line = _code_line(line, "cs")
         if not pat.search(line):
             continue
-        candidates = _string_literals(line)
-        m = re.search(r"=+\s*/(.+?)/[gimsuy]*", line)
-        if m:
-            candidates.append(m.group(1))
-        if ctx.lang == "rb":
-            candidates.extend(_rb_regex_candidates(line))
+        if ctx.lang == "cs":
+            calls = _cs_regex_calls(line)
+            if not calls:
+                continue
+            # RegexOptions.NonBacktracking disables backtracking
+            # entirely, so the nested-quantifier shape is inert.
+            if _cs_nonbacktracking_statement(
+                    ctx.lines, i - 1, calls[0][0].start()):
+                continue
+            candidates = _cs_call_candidates(calls, ctx.lines, i - 1)
+        else:
+            candidates = _string_literals(line)
+            m = re.search(r"=+\s*/(.+?)/[gimsuy]*", line)
+            if m:
+                candidates.append(m.group(1))
+            if ctx.lang == "rb":
+                candidates.extend(_rb_regex_candidates(line))
         if any(_nested_quantifier(c) for c in candidates):
             out.append(ctx.hit(
                 "REDOS001", "medium",
@@ -22423,7 +22620,7 @@ RULES = [
     ("CSRF001", ("js", "py", "go", "php", "rs"), rule_CSRF001),
     ("CSRF002", ("rb",), rule_CSRF002),
     ("UPL001", ("js", "py", "php", "go", "rb", "cs"), rule_UPL001),
-    ("REDOS001", ("js", "py", "go", "php", "rb", "rs"), rule_REDOS001),
+    ("REDOS001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_REDOS001),
     ("REDOS002", ("js", "py", "go", "php", "rb"), rule_REDOS002),
     ("JWT002", ("js", "py", "php", "go", "rb", "rs", "cs"), rule_JWT002),
     ("TLS002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_TLS002),
