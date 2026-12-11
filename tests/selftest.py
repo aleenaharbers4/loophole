@@ -383,7 +383,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "UPL001"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
     "vue_vuln.vue": {"EVAL001"},
@@ -507,7 +507,7 @@ PINNED_MATRIX = {
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
     ("TLS005", "cs"), ("TMO001", "go"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
-    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
+    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("UPL001", "rs"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS006", "py"),
     ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE002", "js"),
@@ -13140,12 +13140,15 @@ class TestCache(unittest.TestCase):
         by the maintainer for this PR), and to 135 for the new
         Kubernetes checks, and to 139 when CORS002 was ported
         to C# (issue #781), and to 140 when SSTI001 was ported
-        to C# (issue #705); the version-3
-        rejection behaviour is unchanged."""
+        to C# (issue #705), and to 141 when UPL001 was ported
+        to Rust (issue #710) (maintainer assigned v138 for
+        this port, but upstream main had already reached v140, so
+        UPL001 takes v141 to keep CACHE_VERSION monotonic); the
+        version-3 rejection behaviour is unchanged."""
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 140,
-                         "CACHE_VERSION must be 140 after the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
+        self.assertEqual(loophalt.CACHE_VERSION, 141,
+                         "CACHE_VERSION must be 141 after the UPL001 Rust port (issue #710) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
                          "(issue #853) landed on top of the XSS005 Ruby port "
                          "(issue #847) landed on top of the SES001 addition "
                          "(issue #720) landed on top of the PERM001 C# port "
@@ -17536,6 +17539,121 @@ class TestUpl001Cs(unittest.TestCase):
         )
         self.assertEqual(self._scan_cs(with_ext), [])
         self.assertEqual(self._scan_cs(with_ct), [])
+
+
+class TestUpl001Rust(unittest.TestCase):
+    """Issue #710: UPL001 Rust axum / actix-web multipart upload
+    without type validation."""
+
+    def _scan_rs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".rs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "UPL001"]
+        finally:
+            os.unlink(path)
+
+    def test_unvalidated_upload_flags_high(self):
+        axum = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let bytes = field.bytes().await.unwrap();\n"
+            "        tokio::fs::write(format!(\"uploads/{}\", field.file_name().unwrap()), bytes).await.unwrap();\n"
+            "    }\n"
+            "}\n"
+        )
+        actix = (
+            "use actix_multipart::Multipart;\n"
+            "async fn upload(mut payload: Multipart) {\n"
+            "    while let Some(item) = payload.next().await {\n"
+            "        let mut field = item.unwrap();\n"
+            "        let filename = field.content_disposition().get_filename().unwrap_or(\"upload\").to_string();\n"
+            "        let mut f = tokio::fs::File::create(format!(\"uploads/{filename}\")).await.unwrap();\n"
+            "        while let Some(chunk) = field.next().await {\n"
+            "            f.write_all(&chunk.unwrap()).await.unwrap();\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        for src, line in ((axum, 5), (actix, 6)):
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 UPL001 for:\n{src}")
+            self.assertEqual(hits[0].line, line)
+            self.assertEqual(hits[0].severity, "high")
+
+    def test_validated_upload_stays_silent(self):
+        with_ext = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let fname = field.file_name().unwrap_or(\"upload\").to_string();\n"
+            "        let ext = std::path::Path::new(&fname).extension().and_then(|e| e.to_str()).unwrap_or(\"\");\n"
+            "        if ![\"jpg\", \"png\"].contains(&ext) { continue; }\n"
+            "        let bytes = field.bytes().await.unwrap();\n"
+            "        tokio::fs::write(format!(\"uploads/{fname}\"), bytes).await.unwrap();\n"
+            "    }\n"
+            "}\n"
+        )
+        with_ct = (
+            "use actix_multipart::Multipart;\n"
+            "async fn upload(mut payload: Multipart) {\n"
+            "    while let Some(item) = payload.next().await {\n"
+            "        let mut field = item.unwrap();\n"
+            "        if field.content_type() != mime::IMAGE_PNG { continue; }\n"
+            "        let mut f = tokio::fs::File::create(\"uploads/out.png\").await.unwrap();\n"
+            "        while let Some(chunk) = field.next().await {\n"
+            "            f.write_all(&chunk.unwrap()).await.unwrap();\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(with_ext), [])
+        self.assertEqual(self._scan_rs(with_ct), [])
+
+    def test_comment_and_unrelated_write_stay_silent(self):
+        commented = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let _b = field.bytes().await.unwrap();\n"
+            "    }\n"
+            "    // tokio::fs::write(format!(\"uploads/{}\", field.file_name().unwrap()), bytes).await.unwrap();\n"
+            "}\n"
+        )
+        unrelated = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let _b = field.bytes().await.unwrap();\n"
+            "    }\n"
+            "}\n"
+            "fn save() {\n"
+            "    std::fs::write(\"tmp/out.txt\", b\"hello\").unwrap();\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(commented), [])
+        self.assertEqual(self._scan_rs(unrelated), [])
+
+    def test_fixture_lines_fire(self):
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "UPL001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// UPL001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"UPL001 missing from fixture lines {sorted(expected_lines - hits)}")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "UPL001"}, {"high"})
 
 
 class TestJwt002Rust(unittest.TestCase):
