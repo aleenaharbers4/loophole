@@ -22156,7 +22156,7 @@ def rule_TF011(ctx):
         if m:
             out.append(ctx.hit(
                 "TF011", "high",
-                "S3 public access block disabled (" + m.group(1) + " = false)",
+                f"S3 public access block disabled ({m.group(1)} = false)",
                 i,
                 "An aws_s3_bucket_public_access_block flag set to false "
                 "turns off the guardrail that blocks public ACLs or "
@@ -23218,6 +23218,7 @@ _ALL_RULE_META = None
 # a static catalogue title here; per-finding titles are untouched.
 CATALOGUE_TEXT = {
     "CMD004": {"title": "Command injection via a PHP shell function"},
+    "TF011": {"title": "Terraform: S3 public access block guardrail disabled"},
     "CMD006": {"title": "Shell invocation via a C# process API"},
     "CRY007": {"title": "Weak bcrypt/argon2 cost factor"},
     "EVAL007": {"title": "Ruby require()/require_relative()/load() with a user-controlled path"},
