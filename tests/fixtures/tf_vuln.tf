@@ -47,3 +47,10 @@ resource "local_file" "k" {
 }
 aws_key = "AKIAIOSFODNN7REALKEY"
 provider_token = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+resource "aws_s3_bucket_public_access_block" "b" {
+  block_public_acls       = false
+  block_public_policy     = false
+  ignore_public_acls      = false
+  restrict_public_buckets = false
+}

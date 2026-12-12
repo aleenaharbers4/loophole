@@ -446,6 +446,12 @@ CACHE_VERSION = 204
 # Version 205 was assigned for this PR by the maintainer (204 was
 # taken by REDOS001 in #935, merged ahead of this one).
 CACHE_VERSION = 205
+# v206: TF011 flags aws_s3_bucket_public_access_block flags set to
+# false (issue #1015), so previously silent public-access-block
+# disables are now reported and caches need rescanning.
+# Version 206 was assigned for this PR by the maintainer (205 was
+# taken by TF012 in #1024, merged ahead of this one).
+CACHE_VERSION = 206
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -22140,6 +22146,29 @@ def rule_TF012(ctx):
     return out
 
 
+def rule_TF011(ctx):
+    """S3 public access block guardrail disabled."""
+    out = []
+    flags = (r"block_public_acls|block_public_policy|"
+             r"ignore_public_acls|restrict_public_buckets")
+    for i, line in _iac_lines(ctx):
+        m = re.search(r"^\s*(" + flags + r")\s*=\s*false\b", line)
+        if m:
+            out.append(ctx.hit(
+                "TF011", "high",
+                "S3 public access block disabled (" + m.group(1) + " = false)",
+                i,
+                "An aws_s3_bucket_public_access_block flag set to false "
+                "turns off the guardrail that blocks public ACLs or "
+                "policies on the bucket, re-opening the path to public "
+                "exposure that other controls (like a public ACL) rely "
+                "on being blocked.",
+                "Set block_public_acls, block_public_policy, "
+                "ignore_public_acls and restrict_public_buckets to true "
+                "so public access stays blocked at the bucket level."))
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -22710,6 +22739,7 @@ RULES = [
     ("TF003", ("tf",), rule_TF003),
     ("TF004", ("tf",), rule_TF004),
     ("TF012", ("tf",), rule_TF012),
+    ("TF011", ("tf",), rule_TF011),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -22768,7 +22798,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF012": "CWE-200", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",

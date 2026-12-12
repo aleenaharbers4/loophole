@@ -56,3 +56,16 @@ JSON
 resource "aws_db_instance" "main" {
   password = var.db_password
 }
+
+resource "aws_s3_bucket_public_access_block" "safe" {
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# block_public_acls = false
+resource "aws_s3_bucket_public_access_block" "commented" {
+  bucket = "x"
+  # block_public_policy = false
+}
