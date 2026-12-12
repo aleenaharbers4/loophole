@@ -12,6 +12,7 @@ using System.Net.Http;
 using System.Runtime.Serialization.Formatters.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -510,4 +511,16 @@ class PqcVuln {
     object EcKey = ECDsa.Create(); // CRY009
     object DsaKey = DSA.Create(); // CRY010
     string Cipher = "aes-128-gcm"; // CRY011
+}
+
+// --- Issue #912: REDOS001 nested-quantifier regex literals (C#) ---
+public void ScanWithRegex(string s, string pattern)
+{
+    var r = new Regex("(a+)+$"); // REDOS001
+    var verbatim = new Regex(@"(x+x+)+y"); // REDOS001 (verbatim literal)
+    Regex.IsMatch(s, @"^(\w+\s?)*$"); // REDOS001
+    Regex.Match(s, "(.*a){10}"); // REDOS001
+    Regex.Replace(s, "(x+x+)+y", "safe"); // REDOS001 (pattern argument only)
+    Regex.Split(s, "((a+))*b"); // REDOS001
+    Regex.Matches(s, $@"(a*)*"); // REDOS001 ($@" literal without holes)
 }

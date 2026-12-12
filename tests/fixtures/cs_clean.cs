@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Web;
 using Microsoft.IdentityModel.Tokens;
 using MongoDB.Bson;
@@ -264,6 +265,20 @@ public class BindLoopbackOnly
         var endpoint = new IPEndPoint(IPAddress.Loopback, 8080); // BIND001-safe: loopback only
         var listenerParse = new TcpListener(IPAddress.Parse("127.0.0.1"), 8080); // BIND001-safe: loopback only (issue #770)
         var endpointIpv6 = new IPEndPoint(IPAddress.IPv6Loopback, 8080); // BIND001-safe: IPv6 loopback only (issue #770)
+    }
+
+    // --- Issue #912: REDOS001-safe regex forms (C#) ---
+    public void CheckPatterns(string s, string pattern)
+    {
+        var plain = new Regex("^[a-z]+$"); // REDOS001-safe: no nested quantifier
+        var nonBacktracking = new Regex("(a+)+$", RegexOptions.NonBacktracking); // REDOS001-safe
+        var multiLine = new Regex(
+            "(a+)+$",
+            RegexOptions.NonBacktracking); // REDOS001-safe: multi-line call
+        var fromVariable = new Regex(pattern); // REDOS001-safe: non-literal
+        var interpolated = new Regex($"(a+)+{pattern}"); // REDOS001-safe: interpolated
+        // new Regex("(a+)+$"); // REDOS001-safe: commented out
+        if (Regex.IsMatch(s, "(a+)+$", RegexOptions.NonBacktracking)) { } // REDOS001-safe
     }
 }
 

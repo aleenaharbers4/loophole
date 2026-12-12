@@ -6,6 +6,17 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **REDOS001 ported to C# (fixes #912)** — `new Regex("(a+)+$")` and
+  the static `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split`
+  calls with a literal nested-quantifier pattern now fire REDOS001
+  (medium, CWE-1333), including verbatim `@"..."` strings (where `""`
+  is an escaped quote and a backslash is ordinary text). A plain pattern
+  (`^[a-z]+$`), a call using `RegexOptions.NonBacktracking` on the same
+  statement (including a multi-line call), a commented-out call and a
+  non-literal (variable or interpolated) pattern stay silent. C# fixtures
+  extended and covered by selftest; `scan --rules` lists REDOS001 with
+  `js,py,go,php,rb,rs,cs`; `CACHE_VERSION` 204.
+
 - **KUB006** — flag SYS_ADMIN, NET_ADMIN and ALL in Kubernetes capabilities.add, in flow and block lists. Narrow capabilities and dropping ALL stay silent. CWE-250; cache version 203.
 
 - **LIB001 ported to JavaScript (fixes #970)** — ffi-napi
