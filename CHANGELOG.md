@@ -6,6 +6,8 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **KUB006** — flag SYS_ADMIN, NET_ADMIN and ALL in Kubernetes capabilities.add, in flow and block lists. Narrow capabilities and dropping ALL stay silent. CWE-250; cache version 203.
+
 - **LIB001 ported to JavaScript (fixes #970)** — ffi-napi
   `ffi.Library(path, {...})`, `koffi.load(path)` and
   `process.dlopen(module, path)` now fire LIB001 (high, CWE-829)
