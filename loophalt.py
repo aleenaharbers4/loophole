@@ -441,6 +441,11 @@ CACHE_VERSION = 192
 # new Regex / Regex.IsMatch literal nested-quantifier patterns are now
 # reported and caches need rescanning.
 CACHE_VERSION = 204
+# v205: new rule TF012 flags EC2 instances with
+# associate_public_ip_address = true, so caches need rescanning.
+# Version 205 was assigned for this PR by the maintainer (204 was
+# taken by REDOS001 in #935, merged ahead of this one).
+CACHE_VERSION = 205
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -22110,6 +22115,31 @@ def rule_TF004(ctx):
     return out
 
 
+def rule_TF012(ctx):
+    """EC2 instance explicitly requesting a public IP address."""
+    out = []
+    pat = re.compile(r"\bassociate_public_ip_address\s*=\s*true\b")
+    for i, line in _iac_lines(ctx):
+        # Drop string literals and trailing comments first, so a quoted
+        # or commented-out assignment cannot fire the rule.
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        code = re.sub(r"'(?:\\.|[^'\\])*'", "''", code)
+        code = re.split(r"#|//", code, 1)[0]
+        if pat.search(code):
+            out.append(ctx.hit(
+                "TF012", "medium",
+                "EC2 instance requests a public IP address", i,
+                "associate_public_ip_address = true gives the instance "
+                "an internet-routable address, so any permissive security "
+                "group rule (or a later one) makes it directly reachable "
+                "for scanning and exploitation. Workloads that only need "
+                "outbound access belong in a private subnet behind NAT.",
+                "Confirm the instance really must be internet-facing. "
+                "Prefer a load balancer in front of private instances "
+                "and set associate_public_ip_address = false."))
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -22679,6 +22709,7 @@ RULES = [
     ("TF002", ("tf",), rule_TF002),
     ("TF003", ("tf",), rule_TF003),
     ("TF004", ("tf",), rule_TF004),
+    ("TF012", ("tf",), rule_TF012),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -22737,7 +22768,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF012": "CWE-200", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
