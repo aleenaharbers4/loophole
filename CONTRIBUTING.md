@@ -54,6 +54,8 @@ Rule IDs are grouped by family:
 | `EVAL`    | dynamic code evaluation                                      |
 | `EXC`     | silently swallowed exceptions                                |
 | `EXTRACT` | unsafe archive extraction                                    |
+| `GHA`       | GitHub Actions workflow misconfiguration                      |
+| `GQL`       | GraphQL injection / introspection exposure                    |
 | `HDR`     | missing security headers                                     |
 | `JWT`     | JWT validation flaws                                         |
 | `KUB`     | Kubernetes manifest misconfiguration                         |
@@ -69,6 +71,7 @@ Rule IDs are grouped by family:
 | `PLG`     | native plugin loaded from a user-controlled path             |
 | `PPROF`   | Go pprof debug endpoints exposed                             |
 | `PROTO`   | prototype pollution                                          |
+| `PROXY`     | trusting client-supplied forwarded (proxy) headers            |
 | `RAND`    | insecure randomness                                          |
 | `REDIR`   | open redirect                                                |
 | `REDOS`   | regular-expression denial of service                         |
@@ -83,6 +86,7 @@ Rule IDs are grouped by family:
 | `TLS`     | TLS verification flaws                                       |
 | `TMO`     | HTTP server started with no timeouts                         |
 | `UPL`     | insecure file upload                                         |
+| `WS`        | WebSocket origin checks disabled (cross-site hijacking)       |
 | `XPATH`   | XPath injection                                              |
 | `XSS`     | cross-site scripting                                         |
 | `XXE`     | XML external entities                                        |
