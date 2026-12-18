@@ -634,3 +634,8 @@ fn check_token_ct(provided_token: &str, stored_token: &str) -> bool {
 fn token_is_empty(api_key: &str) -> bool {
     api_key == ""
 }
+
+// ASSERT001-safe: keyword only in the assert message.
+fn assert_message_clean(items: &[i32]) {
+    debug_assert!(!items.is_empty(), "user list must not be empty"); // ASSERT001-safe: keyword only in message
+}
