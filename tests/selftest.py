@@ -1867,6 +1867,65 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(expected_lines.issubset(hits),
                         f"CMP001 missing from fixture lines {sorted(expected_lines - hits)}")
 
+    def test_cmp001_not_equal(self):
+        """CMP001: secrets compared with != / !== fire like == / ===
+        (the negated check still returns on the first differing
+        byte), while != on a literal or a non-secret name and a
+        constant-time compare stay silent. Fixture lines appended
+        to py_vuln.py / js_vuln.js must fire on their own line."""
+        py_code = (
+            "def check(provided_token, stored_token, api_key, expected_key):\n"  # 1
+            "    if provided_token != stored_token:\n"          # 2 CMP001
+            "        return False\n"                            # 3
+            "    if expected_key != api_key:\n"                 # 4 CMP001 (secret on right)
+            "        return False\n"                            # 5
+            "    if provided_token != \"\":\n"                   # 6 silent (literal)
+            "        pass\n"                                    # 7
+            "    if name != other_name:\n"                      # 8 silent (non-secret)
+            "        pass\n"                                    # 9
+            "    return hmac.compare_digest(provided_token, stored_token)\n"  # 10 silent
+        )
+        findings = self._scan_source(py_code, ".py")
+        cmp_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "CMP001"}
+        self.assertEqual(cmp_lines, {2, 4},
+                         "only secret != comparisons fire")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "CMP001"}, {"medium"})
+        self.assertEqual({f["line"] for f in findings}, cmp_lines,
+                         "the snippet must produce no other findings")
+        js_code = (
+            "function check(providedToken, storedToken, apiKey, expectedKey) {\n"  # 1
+            "  if (providedToken !== storedToken) return false;\n"  # 2 CMP001
+            "  if (apiKey != expectedKey) return false;\n"      # 3 CMP001
+            "  if (providedToken !== \"\") return true;\n"       # 4 silent (literal)
+            "  if (name !== otherName) return false;\n"         # 5 silent (non-secret)
+            "  return true;\n"                                  # 6
+            "}\n"                                               # 7
+        )
+        findings = self._scan_source(js_code, ".js")
+        cmp_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "CMP001"}
+        self.assertEqual(cmp_lines, {2, 3},
+                         "only secret !== / != comparisons fire")
+        self.assertEqual({f["line"] for f in findings}, cmp_lines,
+                         "the snippet must produce no other findings")
+        for fixture, marker in (("py_vuln.py", "# CMP001"),
+                                ("js_vuln.js", "// CMP001")):
+            _code, findings = scan(os.path.join(FIX, fixture))
+            hits = {f["line"] for f in findings
+                    if f["rule_id"] == "CMP001"}
+            with open(os.path.join(FIX, fixture), encoding="utf-8") as fh:
+                lines = fh.readlines()
+            expected_lines = {
+                i for i, line in enumerate(lines, 1)
+                if line.rstrip().endswith(marker)
+            }
+            self.assertTrue(
+                expected_lines.issubset(hits),
+                f"CMP001 missing from {fixture} lines "
+                f"{sorted(expected_lines - hits)}")
+
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
         (variable, direct source, interpolation, concat, command-style
@@ -2658,13 +2717,15 @@ class TestFixtures(unittest.TestCase):
         # the issue #390 unguarded-command fixture line, plus the
         # EXTRACT001 fully_trusted fixture lines (two medium
         # EXTRACT001 and two high ZIP001 findings on the same
-        # lines); the error/warning split was already stale on main
-        # (89/48 actual vs 87/44 pinned) and is re-pinned here.
-        self.assertEqual(len(lines), 141)
+        # lines), plus the two medium CMP001 findings the !=
+        # fixture lines add; the error/warning split was already
+        # stale on main (89/48 actual vs 87/44 pinned) and is
+        # re-pinned here.
+        self.assertEqual(len(lines), 143)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
         self.assertEqual(len(errors), 91)
-        self.assertEqual(len(warnings), 50)
+        self.assertEqual(len(warnings), 52)
         for line in lines:
             self.assertRegex(
                 line,

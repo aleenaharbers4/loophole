@@ -593,3 +593,11 @@ tarfile.open('b.tar').extractall(
     '/tmp/out',
     filter="fully_trusted",
 )  # EXTRACT001 (multiline registration)
+
+# --- CMP001: secrets compared with != leak timing like == does ---
+def check_token_neq(provided_token, stored_token, api_key, expected_key):
+    if provided_token != stored_token:  # CMP001
+        return False
+    if api_key != expected_key:  # CMP001
+        return False
+    return True

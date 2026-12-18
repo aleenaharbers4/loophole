@@ -478,3 +478,11 @@ tarfile.open('b.tar').extractall(
     filter='data',
 )  # EXTRACT001-safe (multiline filter)
 tarfile.open('c.tar').extractall('/tmp/out', filter=tarfile.data_filter)  # EXTRACT001-safe
+
+# --- CMP001-safe: != on a literal / non-secret, constant-time compare ---
+def check_token_neq_safe(provided_token, stored_token, name, other_name):
+    if provided_token != "":  # CMP001-safe: empty check
+        pass
+    if provided_token is not None and name != other_name:  # CMP001-safe: non-secret
+        pass
+    return hmac.compare_digest(provided_token, stored_token)  # CMP001-safe

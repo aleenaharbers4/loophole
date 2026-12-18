@@ -434,3 +434,10 @@ function handleLogin(req, res) {
 app.post('/login', handleLogin);
 
 app.use(express.static(__dirname, { dotfiles: 'allow' })); // SEC008
+
+// --- CMP001: secrets compared with !== / != leak timing like === ---
+function checkTokenNeq(providedToken, storedToken, apiKey, expectedKey) {
+  if (providedToken !== storedToken) return false; // CMP001
+  if (apiKey != expectedKey) return false; // CMP001
+  return true;
+}
