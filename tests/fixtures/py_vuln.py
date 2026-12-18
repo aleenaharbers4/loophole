@@ -601,3 +601,7 @@ def check_token_neq(provided_token, stored_token, api_key, expected_key):
     if api_key != expected_key:  # CMP001
         return False
     return True
+
+# --- ASSERT001: keyword in the condition still fires with a message ---
+def assert_message_vuln(user):
+    assert user.is_authenticated, "denied"  # ASSERT001

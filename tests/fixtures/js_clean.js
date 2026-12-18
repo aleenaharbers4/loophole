@@ -332,3 +332,6 @@ app.use(express.static('public'));
 app.use(express.static('public', { dotfiles: 'ignore' }));
 app.use(express.static('public', { dotfiles: 'deny' }));
 // app.use(express.static(__dirname, { dotfiles: 'allow' }));
+
+// --- ASSERT001-safe: keyword only in the assert message ---
+console.assert(items.length > 0, 'user list must not be empty'); // ASSERT001-safe: keyword only in message

@@ -2718,14 +2718,15 @@ class TestFixtures(unittest.TestCase):
         # EXTRACT001 fully_trusted fixture lines (two medium
         # EXTRACT001 and two high ZIP001 findings on the same
         # lines), plus the two medium CMP001 findings the !=
-        # fixture lines add; the error/warning split was already
-        # stale on main (89/48 actual vs 87/44 pinned) and is
-        # re-pinned here.
-        self.assertEqual(len(lines), 143)
+        # fixture lines add, plus the one medium ASSERT001
+        # finding the assert-with-message fixture line adds; the
+        # error/warning split was already stale on main (89/48
+        # actual vs 87/44 pinned) and is re-pinned here.
+        self.assertEqual(len(lines), 144)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
         self.assertEqual(len(errors), 91)
-        self.assertEqual(len(warnings), 52)
+        self.assertEqual(len(warnings), 53)
         for line in lines:
             self.assertRegex(
                 line,
@@ -12785,6 +12786,40 @@ class TestFixtures(unittest.TestCase):
                                  f"line {ln}: safe counterpart flagged")
         finally:
             os.unlink(path)
+
+    def test_assert001_message_keyword_silent(self):
+        """ASSERT001: a keyword that appears only in the assert
+        message (not the condition) stays silent in Python, JS and
+        Rust, matching the C# branch; a keyword in the condition
+        still fires even with a message attached."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        cases = [
+            (".py",
+             "assert len(items) > 0, \"user list must not be empty\"\n"  # 1 silent
+             "assert items, \"token cache is empty\"\n"                   # 2 silent
+             "assert user.is_authenticated, \"denied\"\n"),                # 3 ASSERT001
+            (".js",
+             "console.assert(items.length > 0, 'user list empty');\n"     # 1 silent
+             "console.assert(req.user.isAdmin, 'denied');\n"),             # 2 ASSERT001
+            (".rs",
+             "debug_assert!(!items.is_empty(), \"user list empty\");\n"   # 1 silent
+             "debug_assert!(user.is_admin(), \"denied\");\n"),             # 2 ASSERT001
+        ]
+        for suffix, src in cases:
+            with tempfile.NamedTemporaryFile(
+                    suffix=suffix, mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                findings = loophalt.scan_file(path)
+                hits = [f.line for f in findings
+                        if f.rule_id == "ASSERT001"]
+                self.assertEqual(hits, [src.count("\n")],
+                                 f"{suffix}: only the condition-keyword "
+                                 f"assert may fire, got lines {hits}")
+            finally:
+                os.unlink(path)
 
     def test_ruby_pctq_strings(self):
         """Ruby %Q{} interpolated strings (issue #202): %Q with any

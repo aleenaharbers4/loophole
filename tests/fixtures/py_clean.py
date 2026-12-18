@@ -486,3 +486,8 @@ def check_token_neq_safe(provided_token, stored_token, name, other_name):
     if provided_token is not None and name != other_name:  # CMP001-safe: non-secret
         pass
     return hmac.compare_digest(provided_token, stored_token)  # CMP001-safe
+
+# --- ASSERT001-safe: keyword only in the assert message ---
+def assert_message_clean(items):
+    assert len(items) > 0, "user list must not be empty"  # ASSERT001-safe: keyword only in message
+    assert items, "token cache is empty"  # ASSERT001-safe: keyword only in message

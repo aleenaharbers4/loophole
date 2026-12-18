@@ -29260,7 +29260,9 @@ def rule_ASSERT001(ctx):
             r"user\b|auth|token|permission|role\b|password)",
             re.I)
         for i, line in enumerate(ctx.lines, 1):
-            code = _code_line(line, "rs")
+            # Strings stripped (like the C# branch) so a keyword that
+            # appears only in the assert message cannot fire.
+            code = _strip_strings(_code_line(line, "rs"))
             m = pat.search(code)
             if not m or _in_string(code, m.start(), "rs"):
                 continue
@@ -29345,7 +29347,7 @@ def rule_ASSERT001(ctx):
             r"currentUser)",
             re.I)
         for i, line in enumerate(ctx.lines, 1):
-            code = _strip_line_comment(line, ("//",))
+            code = _strip_strings(_strip_line_comment(line, ("//",)))
             m = pat.search(code)
             if not m or _in_string(code, m.start(), "js"):
                 continue
@@ -29361,7 +29363,11 @@ def rule_ASSERT001(ctx):
         return out
     pat = _ASSERT001_RE
     for i, line in enumerate(ctx.lines, 1):
-        if pat.search(line):
+        # Strings stripped (like the C# branch) so a keyword that
+        # appears only in the assert message -- assert items,
+        # "user list must not be empty" -- cannot fire; the keyword
+        # must be in the condition itself.
+        if pat.search(_strip_strings(line)):
             out.append(ctx.hit(
                 "ASSERT001", "medium",
                 "assert used as runtime validation", i,
