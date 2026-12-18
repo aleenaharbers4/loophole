@@ -24651,7 +24651,7 @@ def rule_CRLF002(ctx):
 
 
 # ---------------------------------------------------------------------------
-# CMP — secrets compared with == / === (timing side channel)
+# CMP — secrets compared with == / === / != / !== (timing side channel)
 # ---------------------------------------------------------------------------
 
 _CMP_SAFE = re.compile(
@@ -24689,7 +24689,14 @@ def _is_literal_operand(op):
 
 
 def rule_CMP001(ctx):
-    """Secret/token compared with == or === instead of constant-time."""
+    """Secret/token compared with == / === / != / !==, not constant-time.
+
+    The negated forms leak exactly like the positive ones — the
+    comparison still returns on the first differing byte — and
+    ``if token != expected: reject`` is the commonest shape of the
+    check, so != / !== must fire too. Literal operands (``!= ""``,
+    ``!= null``) and non-secret names stay silent, as for ==.
+    """
     out = []
     for i, line in enumerate(ctx.lines, 1):
         if _gated_search(_CMP_SAFE, line):
@@ -24724,7 +24731,7 @@ def rule_CMP001(ctx):
                     "crypto.timingSafeEqual (JS), hash_equals (PHP), "
                     "subtle.ConstantTimeCompare (Go), "
                     "CryptographicOperations.FixedTimeEquals (C#)."))
-        m = _gated_search(r"(?<![=!<>])={2,3}(?![=])", line)
+        m = _gated_search(r"(?<![=!<>])(?:!={1,2}|={2,3})(?![=])", line)
         if not m:
             continue
         left = _operand_left(line[:m.start()])
@@ -24735,8 +24742,9 @@ def rule_CMP001(ctx):
             continue
         out.append(ctx.hit(
             "CMP001", "medium",
-            "Secret compared with == (timing side channel)", i,
-            "== / === returns on the first differing byte, leaking how "
+            "Secret compared with == / != (timing side channel)", i,
+            "== / === / != / !== returns on the first differing byte, "
+            "leaking how "
             "much of a guess was right — over many requests an attacker "
             "recovers tokens and HMACs byte by byte. In PHP, loose == "
             "also invites type-juggling bypasses ('0e123' == '0').",
