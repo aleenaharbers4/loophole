@@ -75,3 +75,6 @@ volumes:
       path: /
 # KUB005 flow form must keep firing.
 securityContext: {runAsUser: 0, runAsNonRoot: false}
+
+# KUB014 flow form must keep firing.
+securityContext: {appArmorProfile: {type: Unconfined}}

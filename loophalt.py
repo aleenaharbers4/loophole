@@ -31373,12 +31373,40 @@ def rule_KUB012(ctx):
 
 
 def rule_KUB014(ctx):
-    """Kubernetes AppArmor profile is Unconfined."""
+    """Kubernetes AppArmor profile is Unconfined.
+
+    Block form (``appArmorProfile:`` / ``type: Unconfined``, an
+    anchor/tag prefix on the scalar does not hide it) and flow form
+    (``appArmorProfile: {type: Unconfined}``, also nested inside a
+    flow ``securityContext``) alike, mirroring KUB017. The flow
+    ``type`` must be a flow-mapping key (after ``{`` or ``,``), and
+    quoted strings naming the pair are blanked first, so a string
+    value merely quoting the setting cannot fire; a quoted type
+    value (``type: 'Unconfined'``) still counts.
+    """
     out = []
+    flow_type = (r"(?:^|[,{]\s*)[\"']?type[\"']?\s*:\s*"
+                 r"[\"']?Unconfined[\"']?\s*(?=[,}])")
     for number, path, value in _yaml_block_values(ctx):
-        if path[-2:] != ("appArmorProfile", "type"):
-            continue
-        unsafe = value.strip("\"'") == "Unconfined"
+        scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
+        unsafe = (path[-2:] == ("appArmorProfile", "type")
+                  and scalar.strip("\"'") == "Unconfined")
+        if not unsafe and path and path[-1] in ("appArmorProfile",
+                                                "securityContext") \
+                and scalar.startswith("{"):
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", scalar)
+            if path[-1] == "appArmorProfile":
+                unsafe = re.search(flow_type, flow) is not None
+            else:
+                unsafe = re.search(
+                    r"\bappArmorProfile\s*:\s*\{[^{}]*?"
+                    r"[\"']?type[\"']?\s*:\s*"
+                    r"[\"']?Unconfined[\"']?\s*(?=[,}])",
+                    flow) is not None
         if unsafe:
             out.append(ctx.hit(
                 "KUB014", "high", "Kubernetes AppArmor profile is Unconfined", number,

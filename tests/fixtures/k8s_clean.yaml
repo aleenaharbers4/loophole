@@ -126,3 +126,7 @@ data:
     securityContext:
       runAsUser: 0
       runAsNonRoot: false
+
+# KUB014: flow RuntimeDefault, and the pair quoted as a string, stay silent.
+securityContext: {appArmorProfile: {type: RuntimeDefault}}
+note: "appArmorProfile: {type: Unconfined}"
