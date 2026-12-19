@@ -335,3 +335,11 @@ app.use(express.static('public', { dotfiles: 'deny' }));
 
 // --- ASSERT001-safe: keyword only in the assert message ---
 console.assert(items.length > 0, 'user list must not be empty'); // ASSERT001-safe: keyword only in message
+
+// --- PROTO001-safe: class prototype definition, reads, quoted text ---
+function Widget() {}
+Widget.prototype.render = function () { return 1; }; // PROTO001-safe: own class prototype
+const widgetProto = Object.getPrototypeOf(widget); // PROTO001-safe: read only
+const isPlain = widget.constructor === Object; // PROTO001-safe: comparison only
+const protoNote = "obj.constructor.prototype.polluted = 1"; // PROTO001-safe: quoted example
+// obj.constructor.prototype.polluted = 1; // PROTO001-safe: commented out

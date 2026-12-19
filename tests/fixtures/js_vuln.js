@@ -441,3 +441,10 @@ function checkTokenNeq(providedToken, storedToken, apiKey, expectedKey) {
   if (apiKey != expectedKey) return false; // CMP001
   return true;
 }
+
+// --- PROTO001: writes through constructor.prototype / Object.prototype ---
+const protoTarget = {};
+protoTarget.constructor.prototype.polluted = 'yes'; // PROTO001
+protoTarget['constructor']['prototype']['pollutedBracket'] = 'yes'; // PROTO001
+protoTarget['constructor'].prototype.pollutedMixed = 'yes'; // PROTO001
+Object.prototype.pollutedDirect = 'yes'; // PROTO001
