@@ -26816,7 +26816,23 @@ class TestKubernetesAppArmor(unittest.TestCase):
                  ('# appArmorProfile:\n#   type: Unconfined\n', 0),
                  ('note: "appArmorProfile: type: Unconfined"\n', 0),
                  ('note: |\n  appArmorProfile:\n    type: Unconfined\n', 0),
-                 ('appArmorProfile:\n  type: RuntimeDefault\nother:\n  type: Unconfined\n', 0)]
+                 ('appArmorProfile:\n  type: RuntimeDefault\nother:\n  type: Unconfined\n', 0),
+                 # Flow form fires too (mirroring KUB017), also nested
+                 # in a flow securityContext; a quoted type value and
+                 # an anchor/tag prefix do not hide the setting.
+                 ('appArmorProfile: {type: Unconfined}\n', 1),
+                 ('securityContext: {appArmorProfile: {type: Unconfined}}\n', 1),
+                 ("appArmorProfile: {type: 'Unconfined'}\n", 1),
+                 ('appArmorProfile: {localhostRef: x, type: Unconfined}\n', 1),
+                 ('appArmorProfile: &a {type: Unconfined}\n', 1),
+                 ('appArmorProfile:\n  type: &t Unconfined\n', 1),
+                 ('appArmorProfile: {type: RuntimeDefault}\n', 0),
+                 ('securityContext: {appArmorProfile: {type: Localhost, localhostRef: p}}\n', 0),
+                 # The pair named only inside a quoted string, or a
+                 # type: under another profile, stays silent.
+                 ('appArmorProfile: {note: "type: Unconfined", type: RuntimeDefault}\n', 0),
+                 ('securityContext: {note: "appArmorProfile: {type: Unconfined}"}\n', 0),
+                 ('seccompProfile: {type: Unconfined}\n', 0)]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
                 path = os.path.join(directory, "pod.yaml")
