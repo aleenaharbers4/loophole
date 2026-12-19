@@ -5,7 +5,7 @@ description: Scan code for security vulnerabilities with Loophalt (zero-dependen
 
 # Loophalt Security Scan
 
-Loophalt is a single-file, zero-dependency static security scanner (Python 3.8+, standard library only, no network calls) with 183 rules across JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C# and Dockerfiles, plus Terraform and Kubernetes manifests, plus taint tracking that follows user input from its source to a dangerous sink. This skill is the workflow for running it well: pick the right scan mode, read findings from the machine-readable output, fix them with the guidance each finding carries, and prove every fix with a re-scan.
+Loophalt is a single-file, zero-dependency static security scanner (Python 3.8+, standard library only, no network calls) with 183 rules across JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C# and Dockerfiles, plus Terraform and Kubernetes manifests, with taint tracking that follows user input from its source to a dangerous sink. This skill is the workflow for running it well: pick the right scan mode, read findings from the machine-readable output, fix them with the guidance each finding carries, and prove every fix with a re-scan.
 One scan is one pass. A full-repository scan, a diff scan of a pull request, and a history scan of a repository are three separate passes with three separate reports — never merge their findings into one list.
 
 ## Preconditions
