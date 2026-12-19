@@ -28439,5 +28439,45 @@ class TestExtract001FullyTrusted(unittest.TestCase):
                     self.assertEqual(hit["severity"], "medium")
 
 
+class TestProto001ConstructorPrototypeWrite(unittest.TestCase):
+    """PROTO001: a write through constructor.prototype (dot, bracket
+    or mixed form) or straight onto Object.prototype pollutes every
+    object, exactly like a __proto__ write, and must fire. Reading or
+    comparing the chain, defining a class's own prototype, and the
+    same text in a comment or string stay silent."""
+
+    def test_constructor_prototype_writes_fire_and_reads_stay_silent(self):
+        cases = [
+            ("const a = {};\na.constructor.prototype.polluted = 1;\n", 1),
+            ("a['constructor']['prototype']['polluted'] = 1;\n", 1),
+            ('a["constructor"].prototype.polluted = 1;\n', 1),
+            ("a.constructor['prototype'].polluted = 1;\n", 1),
+            ("Object.prototype.polluted = 1;\n", 1),
+            ("Object['prototype']['polluted'] = 1;\n", 1),
+            ("a.constructor.prototype.count += 1;\n", 1),
+            ("const t = `${a.constructor.prototype.polluted = 1}`;\n", 1),
+            ("function Widget() {}\n"
+             "Widget.prototype.render = function () { return 1; };\n", 0),
+            ("const v = a.constructor.prototype.polluted;\n", 0),
+            ("if (a.constructor.prototype.polluted === 1) {}\n", 0),
+            ("if (a.constructor === Object) {}\n", 0),
+            ("// a.constructor.prototype.polluted = 1;\n", 0),
+            ('const note = "a.constructor.prototype.polluted = 1";\n', 0),
+            ("const note = 'Object.prototype.polluted = 1';\n", 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "app.js")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings
+                        if f["rule_id"] == "PROTO001"]
+                self.assertEqual(len(hits), expected)
+                for hit in hits:
+                    self.assertEqual(hit["severity"], "high")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

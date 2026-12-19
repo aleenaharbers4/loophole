@@ -14826,6 +14826,21 @@ def rule_ERR001(ctx):
 # PROTO — prototype pollution (JS/TS)
 # ---------------------------------------------------------------------------
 
+# A write through `constructor.prototype` (dot or bracket form, mixed
+# freely) or straight onto `Object.prototype`: for a plain object both
+# land on Object.prototype itself, so every object in the process
+# inherits the assigned property. Only an assignment to a property of
+# the prototype counts — reading/comparing the chain, and the normal
+# `Widget.prototype.render = ...` class-definition idiom (no
+# `constructor` hop), stay silent.
+_PROTO001_PROTO_WRITE = re.compile(
+    r"(?:(?:\.\s*constructor\b|\[\s*['\"]constructor['\"]\s*\])"
+    r"|\bObject\b)"
+    r"\s*(?:\.\s*prototype\b|\[\s*['\"]prototype['\"]\s*\])"
+    r"\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*['\"][^'\"]+['\"]\s*\])"
+    r"\s*(?:\+=|-=|\*=|/=|%=|=(?![=>]))")
+
+
 def rule_PROTO001(ctx):
     """Prototype pollution via deep-merge / assign of user-controlled keys."""
     out = []
@@ -14842,6 +14857,17 @@ def rule_PROTO001(ctx):
         # direct __proto__ writes
         if re.search(r"\.__proto__\b|\[\s*['\"]__proto__['\"]\s*\]", line):
             hit = True
+        # writes through constructor.prototype / onto Object.prototype
+        # (ctx.lines already has comments blanked; the masked line
+        # blanks string contents too, so a match whose first character
+        # is blanked there is quoted example text, not code — the
+        # bracket forms start at the `[`, outside the quotes, and a
+        # live ${...} interpolation stays visible in the mask)
+        proto_writes = list(_PROTO001_PROTO_WRITE.finditer(line))
+        if proto_writes:
+            masked = _js_mask_line(line)
+            if any(masked[m.start()] != " " for m in proto_writes):
+                hit = True
         if hit:
             out.append(ctx.hit(
                 "PROTO001", "high", "Possible prototype pollution (JS/TS)",
