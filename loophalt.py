@@ -29502,20 +29502,32 @@ def rule_DOCK001(ctx):
 
 def rule_DOCK002(ctx):
     """Base image unpinned or tagged :latest."""
-    out = regex_rule(
-        ctx, "DOCK002", "medium",
-        "Base image unpinned or :latest",
-        {"docker": [r"(?i)^\s*FROM\s+(?:--platform=\S+\s+)?[\w./-]+:(?:latest)\b(?!@)"]},
-        "A :latest (or moving) base tag makes builds non-reproducible "
-        "and silently pulls whatever upstream publishes next — "
-        "including compromised images.",
-        "Pin the base image to a specific version tag or, better, a "
-        "digest: FROM image:1.2.3@sha256:…")
-    # Untagged FROM (no colon at all) is also unpinned.
+    out = []
     for i, line in enumerate(ctx.lines, 1):
         m = re.match(r"(?i)\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", line)
-        if m and ":" not in m.group(1) and "@" not in m.group(1) \
-                and m.group(1).lower() != "scratch":
+        if not m:
+            continue
+        image = m.group(1)
+        # A digest pins the image whatever the tag says, and scratch
+        # is the empty base image — neither is unpinned.
+        if "@" in image or image.lower() == "scratch":
+            continue
+        # Only a colon in the last path segment introduces a tag: in
+        # localhost:5000/python the colon is the registry port, so
+        # the image is untagged, and localhost:5000/python:latest is
+        # :latest — the same last-segment check KUB004 makes.
+        last = image.rsplit("/", 1)[-1]
+        if re.search(r"(?i):latest\b", last):
+            out.append(ctx.hit(
+                "DOCK002", "medium",
+                "Base image unpinned or :latest", i,
+                "A :latest (or moving) base tag makes builds "
+                "non-reproducible and silently pulls whatever "
+                "upstream publishes next — including compromised "
+                "images.",
+                "Pin the base image to a specific version tag or, "
+                "better, a digest: FROM image:1.2.3@sha256:…"))
+        elif ":" not in last:
             out.append(ctx.hit(
                 "DOCK002", "medium",
                 "Base image unpinned or :latest", i,

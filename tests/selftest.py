@@ -3913,7 +3913,10 @@ class TestFixtures(unittest.TestCase):
         digest, not the tag, decides what is pulled, so
         FROM image:latest@sha256:… must stay silent while a bare
         :latest, a :latest with an AS alias and an untagged FROM
-        still fire."""
+        still fire. A registry port is not a tag either:
+        localhost:5000/python is untagged and
+        localhost:5000/python:latest is :latest, while a pinned tag
+        or digest behind a port stays silent."""
         digest = ("sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b93"
                   "4ca495991b7852b855")
         silent = {
@@ -3926,11 +3929,24 @@ class TestFixtures(unittest.TestCase):
                 "USER app\n",
             "digest-pinned version tag":
                 f"FROM python:3.12.1@{digest}\nUSER app\n",
+            "pinned tag behind a registry port":
+                "FROM localhost:5000/python:3.12.1\nUSER app\n",
+            "digest-pinned latest behind a registry port":
+                f"FROM localhost:5000/python:latest@{digest}\n"
+                "USER app\n",
         }
         firing = {
             "bare latest": "FROM python:latest\nUSER app\n",
             "latest with AS alias": "FROM python:latest AS base\nUSER app\n",
             "untagged": "FROM python\nUSER app\n",
+            "untagged behind a registry port":
+                "FROM localhost:5000/python\nUSER app\n",
+            "latest behind a registry port":
+                "FROM localhost:5000/python:latest AS base\n"
+                "USER app\n",
+            "untagged namespaced behind a registry port":
+                "FROM registry.example.com:5000/team/python\n"
+                "USER app\n",
         }
         for name, source in silent.items():
             with self.subTest(case=name):
