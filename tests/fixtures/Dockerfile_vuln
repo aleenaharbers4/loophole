@@ -28,3 +28,6 @@ ENV APP_ENV=prod SESSION_SECRET=correcthorsebatterystaple
 # --build-arg value is recorded in the image history
 ARG NPM_TOKEN
 ARG DB_PASSWORD
+# DOCK002: the colon is the registry port, not a tag — untagged / :latest
+FROM localhost:5000/python
+FROM registry.example.com:5000/team/python:latest
