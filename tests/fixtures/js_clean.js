@@ -343,3 +343,13 @@ const widgetProto = Object.getPrototypeOf(widget); // PROTO001-safe: read only
 const isPlain = widget.constructor === Object; // PROTO001-safe: comparison only
 const protoNote = "obj.constructor.prototype.polluted = 1"; // PROTO001-safe: quoted example
 // obj.constructor.prototype.polluted = 1; // PROTO001-safe: commented out
+
+// --- LS001-safe: non-secret keys, reads, removal, quoted text ---
+localStorage.theme = 'dark';
+sessionStorage.setItem('theme', 'dark');
+const savedPrefs = localStorage.getItem('prefs');
+const currentToken = localStorage.token;
+delete localStorage.token;
+localStorage.removeItem('token');
+const lsNote = "localStorage.token = token";
+// localStorage.token = token;
