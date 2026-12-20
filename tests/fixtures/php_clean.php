@@ -227,3 +227,9 @@ $member = Member::create($validated);
 // --- Issue #918: DOS001-safe bounded / commented php://input reads ---
 $chunk = fread(fopen('php://input', 'r'), 8192); // DOS001-safe: bounded length
 // $whole = file_get_contents('php://input'); // DOS001-safe: commented out
+
+// --- Issue #1077: TMO001-safe finite PHP limits stay silent ---
+set_time_limit(30); // TMO001-safe: finite limit
+ini_set('max_execution_time', '30'); // TMO001-safe: finite limit
+// set_time_limit(0); // TMO001-safe: commented out
+$tmoNote = 'set_time_limit(0) was removed'; // TMO001-safe: string
