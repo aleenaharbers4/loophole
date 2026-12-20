@@ -27,6 +27,9 @@ COUNT_FILES = ["README.md", "pyproject.toml", "action.yml",
 COUNT_RE = re.compile(r"\b\d+ rules\b")
 FIXTURE_RE = re.compile(
     r"# \d+ fixtures \(\d+ vulnerable \+ \d+ clean \+ \d+ other\)")
+# The README rule-table heading ("## Rules (140)") is a count too, but it
+# does not match COUNT_RE ("<n> rules"), so it drifted unnoticed.
+RULES_HEADING_RE = re.compile(r"^## Rules \(\d+\)", re.MULTILINE)
 
 
 def registry_counts():
