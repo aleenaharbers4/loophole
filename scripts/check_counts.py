@@ -77,6 +77,7 @@ def main(argv):
         fixed = COUNT_RE.sub("%d rules" % total, text)
         if rel == "README.md":
             fixed = FIXTURE_RE.sub(fixture_line, fixed)
+            fixed = RULES_HEADING_RE.sub("## Rules (%d)" % total, fixed)
         if fixed != text:
             drift.append(rel)
             if write:
