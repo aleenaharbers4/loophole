@@ -417,7 +417,7 @@ Loophalt found 3 issue(s): 1 critical, 2 high, 0 medium
   (no shell). Never concatenate input into a command string.
 ```
 
-## Rules (140)
+## Rules (183)
 The catalogue is also available as JSON — the same fields
 `scan --explain` shows — so docs and tooling need not maintain the
 list by hand:
