@@ -376,7 +376,7 @@ EXPECTED = {
                      "REDOS001", "REDOS002", "TLS002", "CRY005", "LOG001", "LOG002", "LDAP001",
                      "RAND004", "JWT001", "JWT002", "NOSQL001", "ERR001", "CORS001", "DBG001",
                      "CRY003", "CRY004", "SEC003", "SEC004", "PATH002", "XPATH001", "CRY006",
-                     "DISP001", "ASSERT001", "HDR001", "CLEAR001", "AUTH001", "EXC001", "CSRF001", "SES001", "XSS005", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "SEC007", "TIMEOUT001", "MASS001", "SSH001", "BIND001"},
+                     "DISP001", "ASSERT001", "HDR001", "CLEAR001", "AUTH001", "EXC001", "CSRF001", "SES001", "XSS005", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "SEC007", "TIMEOUT001", "MASS001", "SSH001", "BIND001", "TMO001"},
     "blade_vuln.blade.php": {"XSS005"},
     "mail_php.php": {"CRLF002"},
     "hdr002_vuln.php": {"HDR002", "SEC002"},
@@ -538,7 +538,7 @@ PINNED_MATRIX = {
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
     ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
-    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"), ("TMO001", "cs"), ("TMO001", "rb"),
+    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"), ("TMO001", "cs"), ("TMO001", "rb"), ("TMO001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
     ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"), ("WS001", "go"), ("WS001", "rb"),
@@ -10203,6 +10203,61 @@ class TestFixtures(unittest.TestCase):
                 "worker_processes 4\ntimeout = 0\npreload_app true\n",
                 "worker_processes 4\nconfig.timeout 0\n"
                 "preload_app true\n"):
+            self.assertEqual(tmo_findings(src), [],
+                             f"must stay silent: {src!r}")
+
+
+    def test_tmo001_php(self):
+        """Issue #1077: TMO001 ported to PHP — set_time_limit(0)
+        and ini_set('max_execution_time', '0') fire; a finite
+        limit, the calls named only in a comment or a string, and
+        same-named method/static calls stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tmo_findings(src):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "app.php")
+                with open(path, "w") as fh:
+                    fh.write(src)
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TMO001"]
+
+        # The issue's vulnerable snippet, plus the ini_set form.
+        hits = tmo_findings(
+            "<?php\n"
+            "set_time_limit(0);\n"
+            "ini_set('max_execution_time', '0');\n"
+            "while (true) { process_next(); }\n")
+        self.assertEqual([f.line for f in hits], [2, 3],
+                         "both PHP forms must fire TMO001")
+        self.assertEqual({f.severity for f in hits}, {"medium"},
+                         "TMO001 must be medium")
+
+        # Quoted zero, ini_alter alias, leading-backslash and
+        # multi-line call forms fire too.
+        for src in (
+                "<?php\nset_time_limit('0');\n",
+                "<?php\nini_alter(\"max_execution_time\", 0);\n",
+                "<?php\n\\set_time_limit(0);\n",
+                "<?php\nset_time_limit(\n    0\n);\n",
+                "<?php\nSET_TIME_LIMIT(0);\n"):
+            self.assertEqual(len(tmo_findings(src)), 1,
+                             f"must fire: {src!r}")
+
+        # Silent: finite limits, a variable limit, another ini
+        # setting, comment/string mentions, and method/static
+        # calls that are not the PHP builtins.
+        for src in (
+                "<?php\nset_time_limit(30);\n",
+                "<?php\nini_set('max_execution_time', '30');\n",
+                "<?php\nset_time_limit($seconds);\n",
+                "<?php\nini_set('memory_limit', '0');\n",
+                "<?php\n// set_time_limit(0);\n",
+                "<?php\n/* ini_set('max_execution_time', 0); */\n",
+                "<?php\n$note = 'set_time_limit(0) was removed';\n",
+                "<?php\n$worker->set_time_limit(0);\n",
+                "<?php\nWorker::ini_set('max_execution_time', 0);\n"):
             self.assertEqual(tmo_findings(src), [],
                              f"must stay silent: {src!r}")
 

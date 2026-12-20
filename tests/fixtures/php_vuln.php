@@ -298,3 +298,7 @@ $s = stream_socket_server('tcp://0.0.0.0:8000'); // BIND001
 // --- Issue #918: DOS001 unbounded php://input read (no CONTENT_LENGTH check) ---
 $rawBody = file_get_contents('php://input'); // DOS001
 $allBody = fread(fopen('php://input', 'r'), PHP_INT_MAX); // DOS001
+
+// --- Issue #1077: TMO001 PHP execution-time limit disabled ---
+set_time_limit(0); // TMO001
+ini_set('max_execution_time', '0'); // TMO001

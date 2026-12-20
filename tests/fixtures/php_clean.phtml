@@ -25,3 +25,9 @@ $profile->fill($request->validated());
 $account->update(['name' => $request->input('name')]);
 $validated = $request->validated();
 $member = Member::create($validated);
+
+// --- Issue #1077: TMO001-safe finite PHP limits stay silent ---
+set_time_limit(30); // TMO001-safe: finite limit
+ini_set('max_execution_time', '30'); // TMO001-safe: finite limit
+// set_time_limit(0); // TMO001-safe: commented out
+$tmoNote = 'set_time_limit(0) was removed'; // TMO001-safe: string

@@ -21963,10 +21963,61 @@ def _tmo001_rb(ctx):
         "default is 60), sized to the slowest legitimate request.")]
 
 
+# PHP branch (issue #1077): set_time_limit(0) / ini_set(
+# 'max_execution_time', 0) removes PHP's execution cap entirely, so
+# one slow or looping request holds a worker forever. A finite
+# limit stays silent, as do the calls named only in a comment
+# (ctx.lines already blanks those) or a string, and same-named
+# method/static calls, which are not the PHP builtins.
+_TMO_PHP_SET_LIMIT = re.compile(
+    r"(?<![\w$])(?<!->)(?<!::)\\?set_time_limit\s*\(\s*"
+    r"(?:0+(?:\.0+)?|'0+'|\"0+\")\s*\)", re.IGNORECASE)
+_TMO_PHP_INI_SET = re.compile(
+    r"(?<![\w$])(?<!->)(?<!::)\\?ini_(?:set|alter)\s*\(\s*"
+    r"(['\"])max_execution_time\1\s*,\s*"
+    r"(?:0+(?:\.0+)?|'0+'|\"0+\")\s*\)", re.IGNORECASE)
+
+
+def _tmo001_php(ctx):
+    """PHP execution-time limit disabled (issue #1077).
+
+    One finding per disabling call: set_time_limit(0) and
+    ini_set('max_execution_time', '0') (ini_alter is ini_set's
+    alias) both remove the cap. Calls may span lines; the finding
+    points at the line the call starts on.
+    """
+    text = "\n".join(ctx.lines)
+    out = []
+    for pattern, call in ((_TMO_PHP_SET_LIMIT, "set_time_limit(0)"),
+                          (_TMO_PHP_INI_SET,
+                           "ini_set('max_execution_time', 0)")):
+        for match in pattern.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            column = match.start() - (text.rfind("\n", 0, match.start()) + 1)
+            if _in_string(ctx.lines[line - 1], column, "php"):
+                continue
+            if re.search(r"\bfunction\s*$",
+                         text[max(0, match.start() - 16):match.start()],
+                         re.IGNORECASE):
+                continue
+            out.append((line, call))
+    return [ctx.hit(
+        "TMO001", "medium",
+        "PHP execution-time limit disabled (%s)" % call, line,
+        "%s removes PHP's execution cap entirely, so one slow or "
+        "looping request holds a worker forever and a handful of "
+        "such requests exhausts the pool. (Heuristic.)" % call,
+        "Set a finite limit sized to the slowest legitimate "
+        "request, e.g. set_time_limit(30), and move genuinely "
+        "long work to a background job.")
+        for line, call in sorted(out)]
+
+
 def rule_TMO001(ctx):
     """HTTP server started with no timeouts (Slowloris) — Go
     http.ListenAndServe / http.Server, Node http.Server, gunicorn
-    --timeout 0, Rust axum::serve, and Unicorn timeout 0."""
+    --timeout 0, Rust axum::serve, Unicorn timeout 0, and PHP
+    set_time_limit(0)."""
     if ctx.lang == "js":
         return _tmo001_js(ctx)
     if ctx.lang == "py":
@@ -21977,6 +22028,8 @@ def rule_TMO001(ctx):
         return _tmo001_cs(ctx)
     if ctx.lang == "rb":
         return _tmo001_rb(ctx)
+    if ctx.lang == "php":
+        return _tmo001_php(ctx)
     raw = "\n".join(ctx.lines)
     # Blank multi-line /* */ comments and backtick raw strings first:
     # the per-line // strip and string blanking below cannot see
@@ -32913,7 +32966,7 @@ RULES = [
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
     ("DOCK013", ("docker",), rule_DOCK013),
-    ("TMO001", ("go", "js", "py", "rs", "cs", "rb"), rule_TMO001),
+    ("TMO001", ("go", "js", "py", "rs", "cs", "rb", "php"), rule_TMO001),
     ("DOCK006", ("docker",), rule_DOCK006),
     ("DOCK007", ("docker",), rule_DOCK007),
     ("DOCK008", ("docker",), rule_DOCK008),
