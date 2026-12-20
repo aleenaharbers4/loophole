@@ -549,7 +549,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-dock004"></a>DOCK004 | high | Remote script piped to shell / remote `ADD` in Dockerfile |
 | <a name="rule-dock005"></a>DOCK005 | medium | `sudo` installed in the container image |
 | <a name="rule-dock013"></a>DOCK013 | medium | Dockerfile `COPY . .` / `ADD . .` copies the whole build context (incl. `.env` / `.git`) into the image |
-| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, and Node `http.Server`, with no timeouts (Slowloris, app-level heuristic) |
+| <a name="rule-tmo001"></a>TMO001 | medium | Server/worker timeout disabled or missing: Go `http.ListenAndServe` / `http.Server` and Node `http.Server` with no timeouts, gunicorn `--timeout 0`, axum::serve with no timeout layer, Unicorn `timeout 0`, PHP `set_time_limit(0)` / `ini_set('max_execution_time', 0)` (Slowloris, app-level heuristic) |
 | <a name="rule-dock006"></a>DOCK006 | high | TLS verification disabled in Dockerfile (`curl -k`/`--insecure`, `wget --no-check-certificate`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `PYTHONHTTPSVERIFY=0`) |
 | <a name="rule-dock007"></a>DOCK007 | medium | World-writable `RUN chmod` (`777`/`0777`/`666`/`0666`) in Dockerfile |
 | <a name="rule-dock008"></a>DOCK008 | high | Dockerfile package install with TLS verification disabled (`--trusted-host`, `strict-ssl false`, plain-http index/source) |
