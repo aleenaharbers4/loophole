@@ -32293,23 +32293,64 @@ def rule_XSS008(ctx):
     return out
 
 
+# A secret-named web-storage key, judged by the same keyword list
+# whichever spelling writes it: setItem('auth_token', ...),
+# localStorage.authToken = ... and localStorage['api_key'] = ... all
+# store the value in exactly the same place. The direct property /
+# bracket forms must be assignments -- reading, comparing or deleting
+# localStorage.token stores nothing (getItem('token') already stayed
+# silent), so only = / += fire there.
+_LS001_KEY = r"(?:token|jwt|secret|password|passwd|auth|session|api[_-]?key)"
+_LS001_PATS = [
+    re.compile(
+        r"\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\(\s*"
+        r"['\"`][^'\"`]*" + _LS001_KEY, re.I),
+    re.compile(
+        r"\b(?:localStorage|sessionStorage)\s*\.\s*"
+        r"(?:[A-Za-z_$][\w$]*?)?" + _LS001_KEY + r"[\w$]*"
+        r"\s*(?:\+=|=(?![=>]))", re.I),
+    re.compile(
+        r"\b(?:localStorage|sessionStorage)\s*\[\s*"
+        r"['\"`][^'\"`]*" + _LS001_KEY + r"[^'\"`]*['\"`]\s*\]"
+        r"\s*(?:\+=|=(?![=>]))", re.I),
+]
+
+
 def rule_LS001(ctx):
-    """Tokens/secrets stored in localStorage/sessionStorage."""
-    pats = {"js": [
-        r"\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\(\s*['\"][^'\"]*"
-        r"(?:token|jwt|secret|password|passwd|auth|session|api[_-]?key)",
-        r"\b(?:localStorage|sessionStorage)\s*(?:\[|\.)\s*\[?\s*['\"]?"
-        r"(?:access[_-]?token|refresh[_-]?token|id[_-]?token|jwt)",
-    ]}
-    return regex_rule(
-        ctx, "LS001", "medium",
-        "Token or secret stored in web storage", pats,
-        "localStorage/sessionStorage is readable by every script on "
-        "the page, so one XSS anywhere exfiltrates stored tokens — "
-        "and unlike cookies, storage entries cannot be marked "
-        "HttpOnly.",
-        "Keep session tokens in HttpOnly, Secure, SameSite cookies; "
-        "store only non-sensitive preferences in web storage.")
+    """Tokens/secrets stored in localStorage/sessionStorage.
+
+    setItem with a secret-named key (quoted or backtick) fires, and
+    so does a direct property or bracket assignment to such a key --
+    the Storage named-property setter stores it identically, but only
+    access_token/refresh_token/id_token/jwt property names were
+    recognised before, so localStorage.token = ... stayed silent.
+    Reads, comparisons, delete/removeItem, non-secret keys, and the
+    same text in a comment or string stay silent (ctx.lines already
+    has comments blanked; the masked line blanks string contents
+    too, so a match whose first character is blanked there is
+    quoted example text, not code, while a live ${...}
+    interpolation stays visible in the mask -- as in rule_PROTO001).
+    """
+    out = []
+    for i, line in enumerate(ctx.lines, 1):
+        if "localStorage" not in line and "sessionStorage" not in line:
+            continue
+        matches = [m for pat in _LS001_PATS for m in pat.finditer(line)]
+        if not matches:
+            continue
+        masked = _js_mask_line(line)
+        if not any(masked[m.start()] != " " for m in matches):
+            continue
+        out.append(ctx.hit(
+            "LS001", "medium",
+            "Token or secret stored in web storage", i,
+            "localStorage/sessionStorage is readable by every script on "
+            "the page, so one XSS anywhere exfiltrates stored tokens — "
+            "and unlike cookies, storage entries cannot be marked "
+            "HttpOnly.",
+            "Keep session tokens in HttpOnly, Secure, SameSite cookies; "
+            "store only non-sensitive preferences in web storage."))
+    return out
 
 
 def rule_MSG001(ctx):

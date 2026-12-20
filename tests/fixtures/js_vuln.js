@@ -448,3 +448,9 @@ protoTarget.constructor.prototype.polluted = 'yes'; // PROTO001
 protoTarget['constructor']['prototype']['pollutedBracket'] = 'yes'; // PROTO001
 protoTarget['constructor'].prototype.pollutedMixed = 'yes'; // PROTO001
 Object.prototype.pollutedDirect = 'yes'; // PROTO001
+
+// --- LS001: direct property/bracket writes store like setItem ---
+localStorage.token = token; // LS001
+sessionStorage.authToken = token; // LS001
+localStorage['api_key'] = apiKey; // LS001
+sessionStorage.setItem(`refresh_token`, token); // LS001

@@ -28495,5 +28495,60 @@ class TestProto001ConstructorPrototypeWrite(unittest.TestCase):
                     self.assertEqual(hit["severity"], "high")
 
 
+class TestLs001DirectPropertyWrite(unittest.TestCase):
+    """LS001: a direct property or bracket assignment to a
+    secret-named localStorage/sessionStorage key stores through the
+    Storage named-property setter exactly like setItem, so it must
+    fire for every secret keyword (token, authToken, session,
+    api_key, ...), not only access_token/refresh_token/id_token/jwt.
+    A backtick or capitalised setItem key fires too. Reading,
+    comparing, deleting or removeItem-ing the key stores nothing
+    and stays silent, as do non-secret keys and the same text in a
+    comment or string; a live template interpolation still fires."""
+
+    def test_direct_writes_fire_and_reads_stay_silent(self):
+        cases = [
+            ("localStorage.setItem('access_token', token);\n", 1),
+            ("sessionStorage.setItem(`refresh_token`, token);\n", 1),
+            ("localStorage.setItem('Token', token);\n", 1),
+            ("localStorage.token = token;\n", 1),
+            ("sessionStorage.authToken = token;\n", 1),
+            ("sessionStorage.session = sid;\n", 1),
+            ("localStorage.password = pw;\n", 1),
+            ("localStorage.jwt = token;\n", 1),
+            ("window.localStorage.token = token;\n", 1),
+            ("localStorage['token'] = token;\n", 1),
+            ('localStorage["api_key"] = key;\n', 1),
+            ("globalThis.sessionStorage['refreshToken'] = token;\n", 1),
+            ("localStorage.token += suffix;\n", 1),
+            ("const note = `${localStorage.token = token}`;\n", 1),
+            ("localStorage.theme = 'dark';\n", 0),
+            ("sessionStorage.setItem('theme', 'dark');\n", 0),
+            ("localStorage.setItem(keyName, token);\n", 0),
+            ("const t = localStorage.token;\n", 0),
+            ("const t = localStorage.access_token;\n", 0),
+            ("const t = localStorage.getItem('token');\n", 0),
+            ("if (localStorage.token === expected) {}\n", 0),
+            ("delete localStorage.token;\n", 0),
+            ("localStorage.removeItem('token');\n", 0),
+            ("// localStorage.token = token;\n", 0),
+            ('const note = "localStorage.token = token";\n', 0),
+            ("const note = 'localStorage.setItem(\\'token\\', token)';\n",
+             0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "app.js")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings
+                        if f["rule_id"] == "LS001"]
+                self.assertEqual(len(hits), expected)
+                for hit in hits:
+                    self.assertEqual(hit["severity"], "medium")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
