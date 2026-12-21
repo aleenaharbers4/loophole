@@ -22198,7 +22198,14 @@ def _dynamic_arg(ctx, args, lineno=None):
     if args is None:
         return False
     first = _first_arg(args).strip()
-    if is_string_literal(first):
+    # is_string_literal() alone is fooled by a concatenation sandwich
+    # ('"<h1>" + x + "</h1>"' starts and ends with a quote), so a
+    # dynamic value between two literals used to stay silent.
+    # Require exactly one literal, and keep a concatenation of
+    # literals only ('"<h1>" + "static</h1>"') silent too.
+    if is_string_literal(first) and is_single_string_literal(first):
+        return False
+    if _fixed_string_expression(first, ctx.lang):
         return False
     taint_var, taint_src = ctx.flow(first, lineno)
     if taint_var or taint_src:
@@ -24850,7 +24857,12 @@ def rule_REDIR002(ctx):
         if m and not re.search(r"\b(const|let|var)\s+(window\.)?location"
                                r"\b", line):
             rhs = m.group(1).strip().rstrip(";")
-            if not is_string_literal(rhs):
+            # Same concatenation sandwich as _dynamic_arg:
+            # '"/go/" + x + "/end"' starts and ends with a quote but
+            # is not a literal; a literals-only concatenation is.
+            if not (is_string_literal(rhs)
+                    and is_single_string_literal(rhs)) \
+                    and not _fixed_string_expression(rhs, "js"):
                 taint_var, taint_src = ctx.flow(rhs, i)
                 hit = bool(taint_var or taint_src
                            or re.search(r"\+|\$\{|`", rhs))
