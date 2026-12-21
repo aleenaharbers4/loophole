@@ -18226,6 +18226,20 @@ class TestStdinScan(unittest.TestCase):
             "C# SQL injection must flag through stdin")
         self.assertEqual(findings[0]["path"], "<stdin>")
 
+    def test_stdin_rust_rule_via_stdin_lang(self):
+        # Rust is a supported language (.rs files scan as "rs"), so
+        # --stdin-lang must accept it too; it was missing from the
+        # choices, so piped Rust could only be scanned by also
+        # passing a fake --stdin-filename.
+        code, findings = scan_stdin(
+            'let password = "hunter2secret99";\n',
+            "--stdin-lang", "rs")
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            [f["rule_id"] for f in findings], ["SEC002"],
+            "Rust hardcoded password must flag through stdin")
+        self.assertEqual(findings[0]["path"], "<stdin>")
+
     def test_stdin_without_language_exits_2(self):
         proc, report = run_scan_stdin("eval(x)\n")
         self.assertEqual(proc.returncode, 2)
