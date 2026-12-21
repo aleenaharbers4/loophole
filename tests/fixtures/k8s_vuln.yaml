@@ -78,3 +78,6 @@ securityContext: {runAsUser: 0, runAsNonRoot: false}
 
 # KUB014 flow form must keep firing.
 securityContext: {appArmorProfile: {type: Unconfined}}
+
+# KUB007 flow form must keep firing.
+securityContext: {seccompProfile: {type: Unconfined}}
