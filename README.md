@@ -837,7 +837,7 @@ git show HEAD:file.py | python3 loophalt.py scan - --stdin-filename file.py
 ```
 
 `--stdin-lang` states the language (`cs`, `docker`, `go`, `js`, `php`, `py`,
-`rb`, `tf`, `yaml`); `--stdin-filename` guesses it from the extension
+`rb`, `rs`, `tf`, `yaml`); `--stdin-filename` guesses it from the extension
 instead and is also the path shown in reports. Without
 `--stdin-filename` the report path is `<stdin>`. The full rule set,
 inline suppressions (`loophalt:ignore`), `.loophalt.json` config from
