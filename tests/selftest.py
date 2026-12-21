@@ -1926,6 +1926,47 @@ class TestFixtures(unittest.TestCase):
                 f"CMP001 missing from {fixture} lines "
                 f"{sorted(expected_lines - hits)}")
 
+    def test_dynamic_arg_concatenation_sandwich(self):
+        """SSTI001 / EVAL005 / REDIR002: a dynamic value concatenated
+        between two string literals ('"<h1>" + x + "</h1>"') fires
+        like the one-sided forms. is_string_literal() alone saw only
+        the outer quotes and silenced _dynamic_arg (and the REDIR002
+        location assignment), while a concatenation of literals only
+        and a fixed template with user data as a variable stay
+        silent."""
+        py_code = (
+            "from flask import render_template_string, request\n"  # 1
+            "x = request.args['q']\n"                              # 2
+            "render_template_string(\"<h1>\" + x + \"</h1>\")\n"    # 3 SSTI001
+            "render_template_string('<h1>' + name + '</h1>')\n"    # 4 SSTI001
+            "render_template_string(\"<h1>\" + \"static</h1>\")\n"  # 5 silent
+            "render_template_string(\"<h1>{{ name }}</h1>\", name=x)\n"  # 6 silent
+        )
+        findings = self._scan_source(py_code, ".py")
+        self.assertEqual(
+            {f["line"] for f in findings if f["rule_id"] == "SSTI001"},
+            {3, 4})
+        js_code = (
+            "const ejs = require('ejs');\n"                        # 1
+            "const vm = require('vm');\n"                          # 2
+            "const x = req.query.q;\n"                             # 3
+            "ejs.render(\"<h1>\" + x + \"</h1>\");\n"               # 4 SSTI001
+            "ejs.render(\"<h1>\" + \"static</h1>\");\n"             # 5 silent
+            "vm.runInNewContext(\"run(\" + x + \")\");\n"           # 6 EVAL005
+            "vm.runInNewContext(\"run(\" + \"1\" + \")\");\n"       # 7 silent
+            "location.href = \"/go/\" + x + \"/end\";\n"           # 8 REDIR002
+            "location.assign(\"/go/\" + x + \"/end\");\n"          # 9 REDIR002
+            "location.replace(\"/go/\" + name + \"/end\");\n"      # 10 REDIR002
+            "location.href = \"/static\" + \"/path\";\n"           # 11 silent
+            "location.assign(\"/static/path\");\n"                 # 12 silent
+        )
+        findings = self._scan_source(js_code, ".js")
+        for rule, lines in (("SSTI001", {4}), ("EVAL005", {6}),
+                            ("REDIR002", {8, 9, 10})):
+            self.assertEqual(
+                {f["line"] for f in findings if f["rule_id"] == rule},
+                lines, rule)
+
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
         (variable, direct source, interpolation, concat, command-style
