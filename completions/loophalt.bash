@@ -36,7 +36,7 @@ _loophalt() {
                 COMPREPLY=( $(compgen -W "text annotations" -- "$val") )
                 ;;
             --stdin-lang)
-                COMPREPLY=( $(compgen -W "cs docker go js php py rb tf yaml" -- "$val") )
+                COMPREPLY=( $(compgen -W "cs docker go js php py rb rs tf yaml" -- "$val") )
                 ;;
             --json|--sarif|--config|--baseline|--write-baseline|--html|--junit|--gitlab|--cache|--stdin-filename)
                 COMPREPLY=( $(compgen -f -- "$val") )
@@ -78,7 +78,7 @@ _loophalt() {
                     return 0
                     ;;
                 --stdin-lang)
-                    COMPREPLY=( $(compgen -W "cs docker go js php py rb tf yaml" -- "$cur") )
+                    COMPREPLY=( $(compgen -W "cs docker go js php py rb rs tf yaml" -- "$cur") )
                     return 0
                     ;;
                 --json|--sarif|--config|--baseline|--write-baseline|--html|--junit|--gitlab|--cache|--stdin-filename)

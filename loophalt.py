@@ -33,7 +33,7 @@ Usage:
     git show HEAD:file.py | python3 loophalt.py scan - --stdin-filename file.py
 
     `-` is the only path in a stdin scan. `--stdin-lang` states the
-    language (cs, js, py, go, php, rb, tf, yaml, docker); `--stdin-filename`
+    language (cs, js, py, go, php, rb, rs, tf, yaml, docker); `--stdin-filename`
     guesses it from the extension instead and is also the path shown in
     reports. The full rule set, inline suppressions, config and exit-code
     contract behave exactly as for a file scan; the report path is
@@ -36330,7 +36330,7 @@ def build_parser():
                         "secrets that were committed and later removed; "
                         "cannot be combined with --diff (issue #493)")
     s.add_argument("--stdin-lang", default=None, metavar="LANG",
-                   choices=["cs", "docker", "go", "js", "php", "py", "rb",
+                   choices=["cs", "docker", "go", "js", "php", "py", "rb", "rs",
                             "tf", "yaml"],
                    help="language of stdin when scanning '-' (issue "
                         "#143); required unless --stdin-filename has a "
@@ -36495,7 +36495,7 @@ def _scan_stdin(args):
     if lang is None:
         raise ValueError(
             "scan - needs --stdin-lang "
-            "{cs,docker,go,js,php,py,rb,tf,yaml} or --stdin-filename "
+            "{cs,docker,go,js,php,py,rb,rs,tf,yaml} or --stdin-filename "
             "with a known extension")
     config_root = (os.path.dirname(os.path.abspath(args.stdin_filename))
                    if args.stdin_filename else ".")
