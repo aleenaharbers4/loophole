@@ -26788,7 +26788,23 @@ class TestKubernetesSeccomp(unittest.TestCase):
           '    seccompProfile:\n'
           '      type: Unconfined\n',
           1),
-         ("note: user's example\nseccompProfile:\n  type: Unconfined\n", 1)]
+         ("note: user's example\nseccompProfile:\n  type: Unconfined\n", 1),
+         # Flow form fires too (mirroring KUB014), also nested in a
+         # flow securityContext; a quoted type value and an
+         # anchor/tag prefix do not hide the setting.
+         ('seccompProfile: {type: Unconfined}\n', 1),
+         ('securityContext: {seccompProfile: {type: Unconfined}}\n', 1),
+         ("seccompProfile: {type: 'Unconfined'}\n", 1),
+         ('seccompProfile: {localhostRef: x, type: Unconfined}\n', 1),
+         ('seccompProfile: &a {type: Unconfined}\n', 1),
+         ('seccompProfile:\n  type: &t Unconfined\n', 1),
+         ('seccompProfile: {type: RuntimeDefault}\n', 0),
+         ('securityContext: {seccompProfile: {type: Localhost, localhostRef: p}}\n', 0),
+         # The pair named only inside a quoted string, or a type:
+         # under another profile, stays silent.
+         ('seccompProfile: {note: "type: Unconfined", type: RuntimeDefault}\n', 0),
+         ('securityContext: {note: "seccompProfile: {type: Unconfined}"}\n', 0),
+         ('appArmorProfile: {type: Unconfined}\n', 0)]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
                 path = os.path.join(directory, "pod.yaml")

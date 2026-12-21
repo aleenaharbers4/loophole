@@ -130,3 +130,7 @@ data:
 # KUB014: flow RuntimeDefault, and the pair quoted as a string, stay silent.
 securityContext: {appArmorProfile: {type: RuntimeDefault}}
 note: "appArmorProfile: {type: Unconfined}"
+
+# KUB007: flow RuntimeDefault, and the pair quoted as a string, stay silent.
+securityContext: {seccompProfile: {type: RuntimeDefault}}
+note: "seccompProfile: {type: Unconfined}"
