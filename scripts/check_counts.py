@@ -2,9 +2,9 @@
 """Check (or rewrite) the rule and fixture counts quoted in shared docs.
 
 The registry in loophalt.py is the single source of truth for rule
-counts. Counts quoted in README.md, pyproject.toml, action.yml and
-the skill file are generated from it -- contributor PRs must NOT
-edit those numbers by hand (every PR touching the same line is what
+counts. Counts quoted in README.md, pyproject.toml, action.yml, the
+skill file and its REFERENCE.md heading are generated from it --
+contributor PRs must NOT edit those numbers by hand (every PR touching the same line is what
 made merges conflict). The maintainer runs --write after merging
 rule PRs, or at release time; CI runs --check on pushes to main.
 
@@ -23,12 +23,15 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COUNT_FILES = ["README.md", "pyproject.toml", "action.yml",
-               os.path.join("skills", "loophalt-security-scan", "SKILL.md")]
+               os.path.join("skills", "loophalt-security-scan", "SKILL.md"),
+               os.path.join("skills", "loophalt-security-scan",
+                            "REFERENCE.md")]
 COUNT_RE = re.compile(r"\b\d+ rules\b")
 FIXTURE_RE = re.compile(
     r"# \d+ fixtures \(\d+ vulnerable \+ \d+ clean \+ \d+ other\)")
-# The README rule-table heading ("## Rules (140)") is a count too, but it
-# does not match COUNT_RE ("<n> rules"), so it drifted unnoticed.
+# The README and skill REFERENCE rule-table headings ("## Rules (140)")
+# are counts too, but they do not match COUNT_RE ("<n> rules"), so they
+# drifted unnoticed.
 RULES_HEADING_RE = re.compile(r"^## Rules \(\d+\)", re.MULTILINE)
 
 
@@ -77,6 +80,7 @@ def main(argv):
         fixed = COUNT_RE.sub("%d rules" % total, text)
         if rel == "README.md":
             fixed = FIXTURE_RE.sub(fixture_line, fixed)
+        if rel == "README.md" or rel.endswith("REFERENCE.md"):
             fixed = RULES_HEADING_RE.sub("## Rules (%d)" % total, fixed)
         if fixed != text:
             drift.append(rel)
