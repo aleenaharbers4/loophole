@@ -26949,6 +26949,80 @@ class TestKubernetesProcMount(unittest.TestCase):
                 hits = [f for f in findings if f["rule_id"] == "KUB012"]
                 self.assertEqual(len(hits), expected)
 
+class TestKubernetesReadOnlyRootFilesystem(unittest.TestCase):
+    """KUB010: every YAML spelling of the false boolean fires, in
+    block and flow form alike (mirroring KUB005's runAsNonRoot);
+    true, a quoted "false" string, and the pair named only in a
+    comment, a quoted string or a ConfigMap text block stay silent."""
+
+    def test_block_and_flow_settings(self):
+        cases = [
+            # Block form: all boolean spellings, anchor/tag prefixes.
+            ('securityContext:\n  readOnlyRootFilesystem: false\n', 1),
+            ('securityContext:\n  readOnlyRootFilesystem: False\n', 1),
+            ('securityContext:\n  readOnlyRootFilesystem: FALSE\n', 1),
+            ('securityContext:\n'
+             '  readOnlyRootFilesystem: &ro false\n', 1),
+            ('securityContext:\n'
+             '  readOnlyRootFilesystem: !!bool false\n', 1),
+            ('spec:\n  containers:\n    - name: web\n'
+             '      securityContext:\n'
+             '        readOnlyRootFilesystem: False # writable\n', 1),
+            # Flow form, also nested in a flow containers list and
+            # behind an anchor on the mapping itself.
+            ('securityContext: {readOnlyRootFilesystem: false}\n', 1),
+            ('securityContext: {runAsUser: 1000, '
+             'readOnlyRootFilesystem: FALSE}\n', 1),
+            ('containers: [{name: web, securityContext: '
+             '{readOnlyRootFilesystem: False}}]\n', 1),
+            ('securityContext: &sc {readOnlyRootFilesystem: false}\n',
+             1),
+            # Safe / absent / not a securityContext setting.
+            ('securityContext:\n  readOnlyRootFilesystem: true\n', 0),
+            ('securityContext: {readOnlyRootFilesystem: true}\n', 0),
+            ('securityContext:\n  runAsUser: 1000\n', 0),
+            ('other:\n  readOnlyRootFilesystem: false\n', 0),
+            ('other: {readOnlyRootFilesystem: false}\n', 0),
+            ('containers: [{securityContext: '
+             '{readOnlyRootFilesystem: true}, '
+             'other: {readOnlyRootFilesystem: false}}]\n', 0),
+            # A quoted "false" is a string, not the boolean.
+            ('securityContext:\n'
+             '  readOnlyRootFilesystem: "false"\n', 0),
+            ("securityContext:\n"
+             "  readOnlyRootFilesystem: 'false'\n", 0),
+            ('securityContext: {readOnlyRootFilesystem: "false"}\n',
+             0),
+            # Commented out, quoted, or named only in a string/block.
+            ('# securityContext:\n'
+             '#   readOnlyRootFilesystem: false\n', 0),
+            ('securityContext:\n'
+             '  readOnlyRootFilesystem: true '
+             '# readOnlyRootFilesystem: false\n', 0),
+            ('note: "securityContext: '
+             '{readOnlyRootFilesystem: false}"\n', 0),
+            ('securityContext: {note: '
+             '"readOnlyRootFilesystem: false", '
+             'readOnlyRootFilesystem: true}\n', 0),
+            ('apiVersion: v1\nkind: ConfigMap\nmetadata:\n'
+             '  name: example\n'
+             'data:\n  pod.yaml: |\n    securityContext:\n'
+             '      readOnlyRootFilesystem: false\n', 0),
+            ('data: {securityContext: '
+             '{readOnlyRootFilesystem: false}}\n', 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings
+                        if f["rule_id"] == "KUB010"]
+                self.assertEqual(len(hits), expected)
+
+
 class TestKubernetesAppArmor(unittest.TestCase):
     def test_block_settings(self):
         cases = [('securityContext:\n  appArmorProfile:\n    type: Unconfined\n', 1),
