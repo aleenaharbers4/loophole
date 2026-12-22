@@ -1,0 +1,1 @@
+- **check_counts covers the skill REFERENCE heading** — `scripts/check_counts.py` now checks and rewrites the `## Rules (N)` heading in `skills/loophalt-security-scan/REFERENCE.md` as well as the README one, so the maintainer's `--write` regeneration cannot leave it stale.
