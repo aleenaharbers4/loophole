@@ -22334,7 +22334,19 @@ def rule_SSTI001(ctx):
                 continue
             for args in _iter_call_args(ctx.lines, i, sink):
                 first = _first_arg(args).strip()
-                if is_string_literal(first):
+                # is_string_literal() alone is fooled by a
+                # concatenation sandwich ('"<h1>".to_string() + tpl
+                # + "</h1>"' starts and ends with a quote), the same
+                # gap _dynamic_arg had: require exactly one literal,
+                # or literals only (after dropping the content-
+                # preserving .to_string()/.to_owned() calls, the
+                # literal_expr pattern) so a fixed template built
+                # from literal pieces stays silent.
+                fixed = re.sub(r"\.(?:to_string|to_owned)\s*\(\s*\)",
+                               "", first.lstrip("&").strip())
+                if ((is_string_literal(first)
+                        and is_single_string_literal(first))
+                        or _fixed_string_expression(fixed, "rs")):
                     continue
                 taint_var, taint_src = ctx.flow(first, i)
                 first_bare = first.lstrip("&").strip()
@@ -22391,7 +22403,17 @@ def rule_SSTI001(ctx):
             # Same literal-vs-dynamic logic as the other branches: a
             # fixed template string stays silent; a tainted,
             # concatenated or $""-interpolated template fires.
-            if is_string_literal(template_arg):
+            # is_string_literal() alone is fooled by a concatenation
+            # sandwich ('"<h1>" + tpl + "</h1>"' starts and ends
+            # with a quote), the same gap _dynamic_arg had: require
+            # exactly one literal, or literals only (plain/verbatim
+            # pieces joined by +, via _cs_literal_only) with no live
+            # interpolation, so a fixed template built from literal
+            # pieces stays silent.
+            if ((is_string_literal(template_arg)
+                    and is_single_string_literal(template_arg))
+                    or (_cs_literal_only(template_arg)
+                        and not _cs_interp_present(template_arg))):
                 continue
             taint_var, taint_src = ctx.flow(template_arg, i)
             if not (taint_var or taint_src
