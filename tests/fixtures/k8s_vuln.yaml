@@ -81,3 +81,8 @@ securityContext: {appArmorProfile: {type: Unconfined}}
 
 # KUB007 flow form must keep firing.
 securityContext: {seccompProfile: {type: Unconfined}}
+
+# KUB010 flow form and False spelling must keep firing.
+securityContext: {readOnlyRootFilesystem: false}
+securityContext:
+  readOnlyRootFilesystem: False

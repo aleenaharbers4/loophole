@@ -134,3 +134,10 @@ note: "appArmorProfile: {type: Unconfined}"
 # KUB007: flow RuntimeDefault, and the pair quoted as a string, stay silent.
 securityContext: {seccompProfile: {type: RuntimeDefault}}
 note: "seccompProfile: {type: Unconfined}"
+
+# KUB010: flow true, a quoted "false" string, and the pair quoted as
+# a string value stay silent.
+securityContext: {readOnlyRootFilesystem: true}
+securityContext:
+  readOnlyRootFilesystem: "false"
+note: "securityContext: {readOnlyRootFilesystem: false}"
