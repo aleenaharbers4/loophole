@@ -22503,7 +22503,13 @@ def _django_insecure_cookies(lines):
         if isinstance(node, ast.Call) and setting_name(node.func) == "configure":
             for keyword in node.keywords:
                 if keyword.arg in names and literal_false(keyword.value):
-                    disabled[keyword.lineno] = keyword.arg
+                    # ast.keyword gained lineno in Python 3.9; on 3.8
+                    # fall back to the value node's line (the literal
+                    # False sits on the keyword's line in practice).
+                    # Without this the AttributeError is swallowed by
+                    # the rule runner and COOKIE001 reports nothing.
+                    line = getattr(keyword, "lineno", keyword.value.lineno)
+                    disabled[line] = keyword.arg
         elif isinstance(node, (ast.Assign, ast.AnnAssign)) and literal_false(node.value):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:
