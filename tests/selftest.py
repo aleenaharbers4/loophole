@@ -1967,6 +1967,40 @@ class TestFixtures(unittest.TestCase):
                 {f["line"] for f in findings if f["rule_id"] == rule},
                 lines, rule)
 
+    def test_ssti001_cs_rs_concatenation_sandwich(self):
+        """SSTI001 C#/Rust: the concatenation-sandwich gap fixed in
+        _dynamic_arg also lived in the two branches that judge the
+        template argument themselves. A dynamic value between two
+        literals ('"<h1>" + tpl + "</h1>"') was silent because
+        is_string_literal() saw only the outer quotes, while a
+        template built from literal pieces only (plain/verbatim in
+        C#, .to_string()/.to_owned() pieces in Rust) and a fixed
+        template with user data as the model/context stay silent."""
+        cs_code = (
+            'var a = Template.Parse("<h1>" + Request.Query["tpl"] + "</h1>").Render(model);\n'   # 1 SSTI001
+            'await engine.CompileRenderStringAsync("key", "<h1>" + Request.Query["tpl"] + "</h1>", null);\n'  # 2 SSTI001
+            'var b = Template.Parse("<h1>" + "static</h1>").Render(model);\n'                    # 3 silent
+            'var c = Template.Parse(@"<h1>" + @"static</h1>").Render(model);\n'                  # 4 silent
+            'var d = Template.Parse("<h1>{{ name }}</h1>").Render(new { name = Request.Query["name"] });\n'  # 5 silent
+        )
+        findings = self._scan_source(cs_code, ".cs")
+        self.assertEqual(
+            {f["line"] for f in findings if f["rule_id"] == "SSTI001"},
+            {1, 2})
+        rs_code = (
+            "use tera::Tera;\n"                                                                 # 1
+            "fn f(tpl: &str) {\n"                                                               # 2
+            '    let a = Tera::one_off("<h1>".to_string() + tpl + "</h1>", &ctx, true);\n'       # 3 SSTI001
+            '    let b = tera.render_str("<h1>".to_owned() + tpl + "</h1>", &ctx);\n'           # 4 SSTI001
+            '    let c = Tera::one_off("<h1>".to_string() + "static</h1>", &ctx, true);\n'       # 5 silent
+            '    let d = Tera::one_off("<h1>{{ name }}</h1>", &ctx, true);\n'                   # 6 silent
+            "}\n"                                                                               # 7
+        )
+        findings = self._scan_source(rs_code, ".rs")
+        self.assertEqual(
+            {f["line"] for f in findings if f["rule_id"] == "SSTI001"},
+            {3, 4})
+
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
         (variable, direct source, interpolation, concat, command-style
