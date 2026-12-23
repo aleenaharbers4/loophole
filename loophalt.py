@@ -25431,7 +25431,8 @@ def _xss005_rs(ctx):
 
 def rule_XSS005(ctx):
     """Unescaped Blade output {!! ... !!} of user input (php);
-    insertAdjacentHTML, Vue v-html, Angular bypassSecurityTrust* (js);
+    insertAdjacentHTML, jQuery .html(), Vue v-html, Angular
+    bypassSecurityTrust* (js);
     template.HTML() on dynamic values, and text/template executed into
     an http.ResponseWriter (go); Markup() marking dynamic values as
     trusted HTML (py); raw() / .html_safe marking dynamic values as
@@ -25697,6 +25698,31 @@ def rule_XSS005(ctx):
                 out.append(ctx.hit(
                     "XSS005", "high",
                     "Dynamic HTML via insertAdjacentHTML", i, why, fix))
+            continue
+        # jQuery .html(dynamic) sets innerHTML under the hood — the
+        # same XSS sink as insertAdjacentHTML above. The no-argument
+        # getter, a static/literal-only string, and a sanitized or
+        # escaped value stay silent; .text(dynamic) never reaches
+        # here because it escapes by construction.
+        fired_html = False
+        for html_args in call_args_all(line, r"\.html\b", lang="js"):
+            first = _first_arg(html_args).strip()
+            if not first or _fixed_string_expression(first, "js"):
+                continue
+            if re.fullmatch(r"-?\d+(?:\.\d+)?", first):
+                continue  # numeric content cannot carry markup
+            if re.match(r"(?:[\w$]+\s*\.\s*)?"
+                        r"(?:sanitize|escapeHtml|escape)\s*\(", first):
+                continue  # DOMPurify.sanitize() / escaped first: safe
+            taint_var, taint_src = ctx.flow(first, i)
+            out.append(ctx.hit(
+                "XSS005", "high",
+                "Dynamic HTML via jQuery .html() (escaping bypass)", i,
+                why, fix,
+                taint=_taint_note(taint_var, taint_src, ".html()")))
+            fired_html = True
+            break
+        if fired_html:
             continue
         if re.search(r"v-html\s*=", line):
             out.append(ctx.hit(

@@ -28800,5 +28800,50 @@ class TestLs001DirectPropertyWrite(unittest.TestCase):
                     self.assertEqual(hit["severity"], "medium")
 
 
+
+class TestXss005JqueryHtml(unittest.TestCase):
+    """XSS005: jQuery .html(dynamic) sets innerHTML under the hood."""
+
+    def _scan_js(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".js", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "XSS005"]
+        finally:
+            os.unlink(path)
+
+    def test_dynamic_html_fires_high(self):
+        cases = [
+            "$('#name').html(req.query.name);\n",
+            "$container.html(userBio);\n",
+            "jQuery('#x').html('<b>' + name + '</b>');\n",
+            "$('#a').html(`<b>${name}</b>`);\n",
+        ]
+        for src in cases:
+            hits = self._scan_js(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 XSS005 for:\n{src}")
+            self.assertEqual(hits[0].severity, "high")
+
+    def test_getter_static_and_sanitized_stay_silent(self):
+        clean = (
+            "$('#name').text(req.query.name);\n"
+            "$('#name').html('<b>static</b>');\n"
+            "$('#name').html('<b>' + 'static' + '</b>');\n"
+            "const current = $('#name').html();\n"
+            "$('#name').html();\n"
+            "$('#name').html(DOMPurify.sanitize(userBio));\n"
+            "$('#name').html(escapeHtml(userBio));\n"
+            "$('#name').html(42);\n"
+            "// $('#name').html(userBio);\n"
+        )
+        self.assertEqual(self._scan_js(clean), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
