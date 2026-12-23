@@ -26912,7 +26912,23 @@ class TestKubernetesAutomountToken(unittest.TestCase):
             ('automountServiceAccountToken: true\n', 1),
             ('spec:\n  automountServiceAccountToken: true\n', 1),
             ('spec:\n  automountServiceAccountToken: true # explicit\n', 1),
+            # YAML boolean spellings, anchor/tag prefixes and the
+            # flow form count too (mirroring KUB001-KUB003/KUB013)
+            ('spec:\n  automountServiceAccountToken: True\n', 1),
+            ('spec:\n  automountServiceAccountToken: TRUE\n', 1),
+            ('spec:\n  automountServiceAccountToken: &tok true\n', 1),
+            ('spec:\n  automountServiceAccountToken: !!bool true\n', 1),
+            ('spec: {automountServiceAccountToken: true, '
+             'containers: [{name: app, image: app:1.2.3}]}\n', 1),
+            ('spec:\n  template:\n    spec: '
+             '{automountServiceAccountToken: True}\n', 1),
             ('automountServiceAccountToken: false\n', 0),
+            ('spec:\n  automountServiceAccountToken: False\n', 0),
+            ('spec: {automountServiceAccountToken: false}\n', 0),
+            # a quoted "true" is a string, not the boolean
+            ('spec:\n  automountServiceAccountToken: "true"\n', 0),
+            ("spec:\n  automountServiceAccountToken: 'true'\n", 0),
+            ('spec: {note: "automountServiceAccountToken: true"}\n', 0),
             ('# automountServiceAccountToken: true\n', 0),
             ('note: "automountServiceAccountToken: true"\n', 0),
             ('note: |\n  automountServiceAccountToken: true\n', 0),
