@@ -31662,13 +31662,19 @@ def rule_TF005(ctx):
     return out
 
 def rule_KUB009(ctx):
-    """Service account token is automounted into the pod."""
+    """Service account token is automounted into the pod.
+
+    Judged via _kub_true_lines like KUB001-KUB003/KUB019: the YAML
+    boolean spellings ``true`` / ``True`` / ``TRUE`` all count, an
+    anchor/tag prefix (``&tok true``, ``!!bool true``) does not hide
+    the boolean, and the flow form (``spec:
+    {automountServiceAccountToken: true}``) fires too. A quoted
+    ``"true"`` is a string, not the boolean, so it stays silent, as
+    do the pair named only inside a quoted string, a comment, or a
+    ConfigMap text block.
+    """
     out = []
-    for number, path, value in _yaml_block_values(ctx):
-        if path[-1:] != ("automountServiceAccountToken",):
-            continue
-        if value.strip("\"'") != "true":
-            continue
+    for number in _kub_true_lines(ctx, ("automountServiceAccountToken",)):
         out.append(ctx.hit(
             "KUB009", "medium",
             "automountServiceAccountToken: true exposes the pod API token",
