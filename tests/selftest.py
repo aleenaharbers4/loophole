@@ -8246,6 +8246,35 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the stub should still count as scanned")
 
+    def test_tfvars_files_are_scanned_as_terraform(self):
+        """A hardcoded secret in a .tfvars file was never scanned.
+
+        `.tfvars` was missing from LANG_BY_EXT, so the variable file
+        Terraform users put real credentials in was skipped entirely,
+        while the same line in a `.tf` file fired SEC002. A clean
+        variable file must still count as scanned with no findings.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = os.path.join(tmp, "prod.tfvars")
+            with open(secret, "w") as fh:
+                fh.write('db_password = "SuperSecret123!"\n')
+            clean = os.path.join(tmp, "clean.tfvars")
+            with open(clean, "w") as fh:
+                fh.write('region = "eu-west-1"\ninstance_count = 3\n')
+
+            _code, data = scan_json(secret)
+            self.assertEqual([f["rule_id"] for f in data["findings"]],
+                             ["SEC002"],
+                             ".tfvars file with a hardcoded password "
+                             "was not scanned")
+            self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .tfvars file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .tfvars file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay

@@ -373,7 +373,8 @@ LANG_BY_EXT = {
     ".cs": "cs",                          # C# (issue #42)
     ".cshtml": "cs", ".razor": "cs",      # Razor views scanned as C# (issue #848)
     ".rs": "rs",                        # Rust (issue #43)
-    ".tf": "tf",                          # Terraform (IaC wave, 2026-12-01)
+    ".tf": "tf", ".tfvars": "tf",         # Terraform; .tfvars variable
+    # files routinely hold the secrets themselves
     ".yaml": "yaml", ".yml": "yaml",    # Kubernetes manifests live here
 }
 
