@@ -8275,6 +8275,34 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .tfvars file should count as scanned")
 
+    def test_dockerfile_suffix_files_are_scanned_as_docker(self):
+        """A `*.dockerfile` file was never scanned.
+
+        `Dockerfile.prod` was already detected by name, but the equally
+        common suffix form (`prod.dockerfile`) had no LANG_BY_EXT entry,
+        so the whole file was skipped and DOCK001 never fired. A clean
+        suffix-form file must still count as scanned with no findings.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root_user = os.path.join(tmp, "prod.dockerfile")
+            with open(root_user, "w") as fh:
+                fh.write("FROM python:3.12\n")
+            clean = os.path.join(tmp, "clean.dockerfile")
+            with open(clean, "w") as fh:
+                fh.write("FROM python:3.12\nUSER app\n")
+
+            _code, data = scan_json(root_user)
+            self.assertEqual([f["rule_id"] for f in data["findings"]],
+                             ["DOCK001"],
+                             "*.dockerfile with no USER was not scanned")
+            self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean *.dockerfile should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the *.dockerfile should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay

@@ -1,0 +1,1 @@
+- **`*.dockerfile` files are now scanned** — the suffix naming form (`prod.dockerfile`) had no `LANG_BY_EXT` entry, so it was skipped entirely while `Dockerfile.prod` was detected by name; it now maps to the Docker rules, with a selftest case covering a root-user file (DOCK001) and a clean one.
