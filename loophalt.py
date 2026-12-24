@@ -376,6 +376,8 @@ LANG_BY_EXT = {
     ".tf": "tf", ".tfvars": "tf",         # Terraform; .tfvars variable
     # files routinely hold the secrets themselves
     ".yaml": "yaml", ".yml": "yaml",    # Kubernetes manifests live here
+    ".dockerfile": "docker",             # prod.dockerfile, the suffix
+    # form of the Dockerfile.<env> naming detect_lang already handles
 }
 
 # Extensionless (or oddly suffixed) files whose name alone settles the
