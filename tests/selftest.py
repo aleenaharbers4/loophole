@@ -26906,8 +26906,20 @@ class TestKubernetesShareProcessNamespace(unittest.TestCase):
              '      shareProcessNamespace: true\n', 1),
             ('shareProcessNamespace: true\n', 1),
             ('spec:\n  shareProcessNamespace: True # shared\n', 1),
+            # anchor/tag prefixes and the flow form count too
+            # (mirroring KUB009/KUB010)
+            ('spec:\n  shareProcessNamespace: &shared true\n', 1),
+            ('spec:\n  shareProcessNamespace: !!bool True\n', 1),
+            ('spec:\n  shareProcessNamespace: &shared !!bool TRUE\n', 1),
+            ('spec: {shareProcessNamespace: true, '
+             'containers: [{name: app, image: app:1.2.3}]}\n', 1),
+            ('spec: {template: {spec: '
+             '{shareProcessNamespace: TRUE}}}\n', 1),
+            ('spec: &pod {shareProcessNamespace: true}\n', 1),
             # safe / absent / not a pod spec
             ('spec:\n  shareProcessNamespace: false\n', 0),
+            ('spec: {shareProcessNamespace: false}\n', 0),
+            ('data: {shareProcessNamespace: true}\n', 0),
             ('spec:\n  containers:\n    - name: app\n'
              '      image: app:1.2.3\n', 0),
             ('data:\n  shareProcessNamespace: true\n', 0),
@@ -26919,6 +26931,8 @@ class TestKubernetesShareProcessNamespace(unittest.TestCase):
             ("spec:\n  shareProcessNamespace: 'true'\n", 0),
             ('note: "shareProcessNamespace: true"\n', 0),
             ('note: |\n  shareProcessNamespace: true\n', 0),
+            ('spec: {note: "shareProcessNamespace: true"}\n', 0),
+            ('spec: {shareProcessNamespace: "true"}\n', 0),
         ]
         for source, expected in cases:
             with self.subTest(source=source), \

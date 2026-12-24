@@ -31744,20 +31744,42 @@ def rule_KUB015(ctx):
 
 
 def rule_KUB013(ctx):
-    """Pod sharing its process namespace between containers."""
+    """Pod sharing its process namespace between containers.
+
+    Pod-spec level only: a bare Pod's spec:, a Deployment's
+    spec.template.spec:, a CronJob's nested spec: — or the key at
+    the document root. The same key under data:/annotations: is not
+    a pod spec and stays silent. Judged like KUB009/KUB010: the YAML
+    boolean spellings ``true`` / ``True`` / ``TRUE`` all count, an
+    anchor/tag prefix (``&shared true``, ``!!bool true``) does not
+    hide the boolean, and the flow form (``spec:
+    {shareProcessNamespace: true}``) fires too. A quoted ``"true"``
+    is a YAML string, not the boolean, so it stays silent, as does
+    the pair named only inside a quoted string in the flow form
+    (comments and text blocks never reach here).
+    """
     out = []
+    # The key must be a flow-mapping key (after { or ,) with an
+    # unquoted boolean value; quoted strings naming the pair are
+    # blanked first (they contain a colon or a space), while a
+    # quoted key stays visible.
+    flow_pair = (r"(?:^|[,{]\s*)[\"']?shareProcessNamespace[\"']?"
+                 r"\s*:\s*(?:true|True|TRUE)\s*(?=[,}])")
     for number, path, value in _yaml_block_values(ctx):
-        if path[-1] != "shareProcessNamespace":
-            continue
-        # Pod-spec level only: a bare Pod's spec:, a Deployment's
-        # spec.template.spec:, a CronJob's nested spec: — or the key
-        # at the document root. The same key under data:/annotations:
-        # is not a pod spec and stays silent. A quoted "true" is a
-        # YAML string, not the boolean, so only the unquoted forms
-        # fire (comments and text blocks never reach here).
-        if len(path) > 1 and path[-2] != "spec":
-            continue
-        if value in ("true", "True", "TRUE"):
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
+        unsafe = (path[-1:] == ("shareProcessNamespace",)
+                  and (len(path) == 1 or path[-2] == "spec")
+                  and scalar.rstrip(",") in ("true", "True", "TRUE"))
+        if not unsafe and path[-1:] == ("spec",) \
+                and scalar.startswith("{"):
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", scalar)
+            unsafe = re.search(flow_pair, flow) is not None
+        if unsafe:
             out.append(ctx.hit(
                 "KUB013", "medium",
                 "Pod shares its process namespace "
