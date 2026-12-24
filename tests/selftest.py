@@ -28904,5 +28904,50 @@ class TestXss005JqueryHtml(unittest.TestCase):
         self.assertEqual(self._scan_js(clean), [])
 
 
+class TestXssSanitizedHtml(unittest.TestCase):
+    """XSS001/XSS002/XSS005: a whole-expression sanitize/escape call
+    (the DOMPurify fix those rules themselves recommend) is safe, but
+    a sanitized prefix concatenated with raw input still fires."""
+
+    def _scan_js(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".js", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f.rule_id for f in loophalt.scan_file(path)
+                    if f.rule_id in ("XSS001", "XSS002", "XSS005")]
+        finally:
+            os.unlink(path)
+
+    def test_sanitized_html_stays_silent(self):
+        clean = (
+            "const q = req.query.q;\n"
+            "el.innerHTML = DOMPurify.sanitize(q);\n"
+            "el.outerHTML = escapeHtml(q);\n"
+            "el.innerHTML += sanitize(q);\n"
+            "document.body.insertAdjacentHTML('beforeend', "
+            "DOMPurify.sanitize(q));\n"
+            "document.write(DOMPurify.sanitize(q));\n"
+            "$('#x').html(DOMPurify.sanitize(q));\n"
+        )
+        self.assertEqual(self._scan_js(clean), [])
+
+    def test_sanitized_prefix_plus_raw_input_still_fires(self):
+        cases = [
+            ("el.innerHTML = DOMPurify.sanitize(q) + q;\n", "XSS001"),
+            ("el.innerHTML = q;\n", "XSS001"),
+            ("document.write(escapeHtml(q) + q);\n", "XSS002"),
+            ("el.insertAdjacentHTML('beforeend', sanitize(q) + q);\n",
+             "XSS005"),
+            ("$('#x').html(DOMPurify.sanitize(q) + q);\n", "XSS005"),
+        ]
+        for src, rule in cases:
+            self.assertEqual(self._scan_js("const q = req.query.q;\n" + src),
+                             [rule], f"expected {rule} for:\n{src}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

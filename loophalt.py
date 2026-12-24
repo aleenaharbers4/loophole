@@ -5584,6 +5584,42 @@ def _sqli_rs(ctx):
 # XSS — cross-site scripting
 # ---------------------------------------------------------------------------
 
+def _js_sanitized_html(expr):
+    """True when the whole JS expression is one sanitize/escape call.
+
+    Mirrors the names XSS005's jQuery .html() branch already trusts
+    (DOMPurify.sanitize(), sanitize(), escapeHtml(), escape()), but
+    requires the call to span the entire expression: a sanitized
+    prefix concatenated with raw input (sanitize(q) + q) is still
+    injectable, so it must not silence the sink.
+    """
+    expr = expr.strip().rstrip(";").strip()
+    m = re.match(r"(?:[\w$]+\s*\.\s*)?(?:sanitize|escapeHtml|escape)\s*\(",
+                 expr)
+    if not m:
+        return False
+    depth = 0
+    quote = None
+    i = m.end() - 1  # at the call's opening paren
+    while i < len(expr):
+        ch = expr[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return not expr[i + 1:].strip().rstrip(";").strip()
+        i += 1
+    return False
+
+
 def rule_XSS001(ctx):
     """innerHTML / outerHTML assigned (+=) dynamic content."""
     pats = {"js": [r"\.(innerHTML|outerHTML)\s*\+?=(?!=)\s*(?![\"'`]\s*;)"]}
@@ -5596,6 +5632,8 @@ def rule_XSS001(ctx):
         rhs_code = re.sub(r"\s*//.*$", "", rhs)  # ignore trailing comment
         if is_string_literal(rhs_code.rstrip(" ;")):
             continue  # static HTML string: safe
+        if _js_sanitized_html(rhs_code):
+            continue  # DOMPurify.sanitize() / escapeHtml(): safe
         taint_var, taint_src = ctx.flow(rhs, i)
         findings.append(ctx.hit(
             "XSS001", "high", "Dynamic HTML via innerHTML", i,
@@ -5615,6 +5653,8 @@ def rule_XSS002(ctx):
         args = call_args(line, r"document\.write(?:ln)?")
         if args is None or is_string_literal(args):
             continue
+        if _js_sanitized_html(args):
+            continue  # DOMPurify.sanitize() / escapeHtml(): safe
         taint_var, taint_src = ctx.flow(args, i)
         out.append(ctx.hit(
             "XSS002", "medium", "Dynamic document.write()", i,
@@ -25695,7 +25735,9 @@ def rule_XSS005(ctx):
         args = call_args(line, r"\.insertAdjacentHTML")
         if args is not None:
             rest = args.split(",", 1)[1] if "," in args else args
-            if not is_string_literal(rest.strip()):
+            if (not is_string_literal(rest.strip())
+                    and not _js_sanitized_html(rest)):
+                # DOMPurify.sanitize() / escapeHtml(): safe
                 out.append(ctx.hit(
                     "XSS005", "high",
                     "Dynamic HTML via insertAdjacentHTML", i, why, fix))
@@ -25712,8 +25754,7 @@ def rule_XSS005(ctx):
                 continue
             if re.fullmatch(r"-?\d+(?:\.\d+)?", first):
                 continue  # numeric content cannot carry markup
-            if re.match(r"(?:[\w$]+\s*\.\s*)?"
-                        r"(?:sanitize|escapeHtml|escape)\s*\(", first):
+            if _js_sanitized_html(first):
                 continue  # DOMPurify.sanitize() / escaped first: safe
             taint_var, taint_src = ctx.flow(first, i)
             out.append(ctx.hit(
