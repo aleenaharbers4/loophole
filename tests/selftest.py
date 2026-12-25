@@ -27712,7 +27712,25 @@ class TestKubernetesHostProcess(unittest.TestCase):
           '      windowsOptions:\n        hostProcess: true\n', 1),
          ('windowsOptions:\n  hostProcess: True # host process\n', 1),
          ('windowsOptions: {hostProcess: true}\n', 1),
+         ('windowsOptions:\n  hostProcess: &hp true\n', 1),
+         ('windowsOptions:\n  hostProcess: !!bool TRUE\n', 1),
+         ('windowsOptions: &w {hostProcess: true}\n', 1),
+         ('windowsOptions: {"hostProcess": true}\n', 1),
+         ('windowsOptions: {hostProcess: &hp true}\n', 1),
+         ('securityContext: {windowsOptions: '
+          '{hostProcess: true}}\n', 1),
+         ('securityContext:\n  windowsOptions: '
+          '{runAsUserName: ContainerUser, hostProcess: True}\n', 1),
          ('windowsOptions:\n  hostProcess: false\n', 0),
+         ('windowsOptions: {hostProcess: "true"}\n', 0),
+         ('windowsOptions: {note: "hostProcess: true"}\n', 0),
+         ('securityContext: {hostProcess: true}\n', 0),
+         ('securityContext: {windowsOptions: '
+          '{runAsUserName: ContainerUser}, hostProcess: true}\n', 0),
+         ('kind: ConfigMap\ndata:\n  windowsOptions:\n'
+          '    hostProcess: true\n', 0),
+         ('kind: ConfigMap\nstringData:\n  windowsOptions: '
+          '{hostProcess: true}\n', 0),
          ('windowsOptions:\n  runAsUserName: ContainerUser\n', 0),
          ('windowsOptions:\n  hostProcess: "true"\n', 0),
          ('# windowsOptions:\n#   hostProcess: true\n', 0),
