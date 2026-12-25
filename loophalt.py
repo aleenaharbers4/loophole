@@ -31761,14 +31761,56 @@ def rule_KUB009(ctx):
 
 def rule_KUB015(ctx):
     """Kubernetes windowsOptions hostProcess: true runs the container
-    as a host process."""
+    as a host process.
+
+    Judged like the sibling windowsOptions rule KUB018 and KUB013:
+    the YAML boolean spellings ``true`` / ``True`` / ``TRUE`` all
+    count, an anchor/tag prefix (``&hp true``, ``!!bool true``, also
+    on the flow mapping itself) does not hide the boolean, and the
+    flow form fires both as ``windowsOptions: {hostProcess: true}``
+    and nested in a flow ``securityContext``. A quoted ``"true"`` is
+    a string, not the boolean, so it stays silent, as do the pair
+    named only inside a quoted string, a ``hostProcess`` outside
+    ``windowsOptions``, and a ConfigMap data:/stringData:/binaryData:
+    payload naming the setting.
+    """
     out = []
+    # The key must be a flow-mapping key (after { or ,) with an
+    # unquoted boolean value; quoted strings naming the pair are
+    # blanked first (they contain a colon or a space), while a
+    # quoted key stays visible.
+    pair = (r"[\"']?hostProcess[\"']?\s*:\s*"
+            r"(?:(?:&[\w-]+|!!?\w+)\s+)?(?:true|True|TRUE)\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
+        # A ConfigMap data:/stringData:/binaryData: payload naming
+        # the setting is text, not a pod spec.
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
         if path[-2:] == ("windowsOptions", "hostProcess"):
-            unsafe = value.lower() == "true"
-        elif path[-1:] == ("windowsOptions",) and value.startswith("{"):
-            unsafe = bool(re.search(r"\bhostProcess:\s*true\b", value,
-                                    re.IGNORECASE))
+            unsafe = scalar.rstrip(",") in ("true", "True", "TRUE")
+        elif path and path[-1] in ("windowsOptions",
+                                   "securityContext") \
+                and scalar.startswith("{"):
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", scalar)
+            if path[-1] == "windowsOptions":
+                unsafe = re.search(flow_pair, flow) is not None
+            else:
+                # Nested flow: securityContext: {windowsOptions:
+                # {hostProcess: true}} — the pair must sit inside
+                # the windowsOptions mapping, not merely somewhere
+                # else in the securityContext.
+                unsafe = re.search(
+                    r"[\"']?windowsOptions[\"']?\s*:\s*"
+                    r"(?:(?:&[\w-]+|!!?\w+)\s+)?\{[^{}]*?"
+                    r"(?:[,{]\s*)?(?<![\w-])" + pair, flow) is not None
         else:
             continue
         if unsafe:
