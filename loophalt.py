@@ -16339,6 +16339,72 @@ _REDIR_SINKS = {
 }
 
 
+def _py_local_path_guard(cond, var):
+    """Classify a Python ``if`` condition as a local-path guard on `var`.
+
+    Returns "pos" for ``var.startswith("/") and not
+    var.startswith("//")`` (either order — the single-slash local path
+    this rule's own fix text recommends), "neg" for its negation
+    ``not var.startswith("/") or var.startswith("//")``, else None.
+    A lone ``startswith("/")`` proves nothing (``//evil.example`` is
+    protocol-relative), and mixing ``and``/``or`` is not read as a
+    guard at all, so both keep the finding.
+    """
+    tests = {(bool(m.group(1)), m.group(3)) for m in re.finditer(
+        r"(not\s+)?" + re.escape(var)
+        + r"\s*\.\s*startswith\s*\(\s*(['\"])(/{1,2})\2\s*\)", cond)}
+    if (False, "/") in tests and (True, "//") in tests \
+            and re.search(r"\band\b", cond) \
+            and not re.search(r"\bor\b", cond):
+        return "pos"
+    if (True, "/") in tests and (False, "//") in tests \
+            and re.search(r"\bor\b", cond) \
+            and not re.search(r"\band\b", cond):
+        return "neg"
+    return None
+
+
+def _py_redir_guarded(ctx, var, upto):
+    """True if `var` is proven a local path before the sink at 1-based
+    line `upto`: the sink sits inside a positive local-path guard
+    block (or its one-line suite), or a negative guard whose body
+    exits precedes it. A guard on another variable, a sink in the
+    guard's ``else:``/rejection branch or after the block, and a
+    reassignment of `var` between guard and sink all keep the
+    finding — mirroring the CMD002 allowlist handling (issue #390).
+    """
+    sink = upto - 1  # 0-based
+
+    def reassigned(start):
+        return _py_reassigned(ctx.lines, var, start, sink) or any(
+            re.search(r"\b" + re.escape(var) + r"\s*:=", ctx.lines[j])
+            for j in range(start, sink))
+
+    for i in range(upto):
+        cut = _py_comment_at(ctx.lines[i])
+        code = ctx.lines[i] if cut is None else ctx.lines[i][:cut]
+        m = re.match(r"\s*if\s+(.+?):(?:\s+(.*))?$", code)
+        if not m:
+            continue
+        kind = _py_local_path_guard(m.group(1), var)
+        if kind is None:
+            continue
+        if kind == "pos":
+            if i == sink:
+                if m.group(2):  # one-line suite holds the sink
+                    return True
+                continue
+            end = _py_block_end(ctx.lines, i)
+            if i < sink <= end and not reassigned(i + 1):
+                return True
+        elif i < sink:
+            end = _py_block_end(ctx.lines, i)
+            if sink > end and _py_block_exits(ctx.lines, i + 1, end) \
+                    and not reassigned(end + 1):
+                return True
+    return False
+
+
 def rule_REDIR001(ctx):
     """Redirect target taken from user input."""
     out = []
@@ -16355,6 +16421,10 @@ def rule_REDIR001(ctx):
             if is_string_literal(_first_arg(
                     args[args.find("(") + 1:]) if "(" in args else args):
                 continue  # fixed target: safe
+            if ctx.lang == "py":
+                bare = re.search(r"\(\s*([A-Za-z_]\w*)\s*[,)]", args)
+                if bare and _py_redir_guarded(ctx, bare.group(1), i):
+                    break  # proven local path: single '/' (see above)
             taint_var, taint_src = ctx.flow(args, i)
             dynamic = (taint_var or taint_src
                        or re.search(r"\+\s*['\"\$]|['\"]\s*\+\s*\$|\$\{"
