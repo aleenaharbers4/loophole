@@ -8303,6 +8303,35 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the *.dockerfile should count as scanned")
 
+    def test_containerfile_files_are_scanned_as_docker(self):
+        """A Containerfile was never scanned.
+
+        Podman/Buildah name the same build file `Containerfile`
+        (`Containerfile.prod`, `prod.containerfile`), but detect_lang
+        only knew the Dockerfile spellings, so the whole file was
+        skipped and DOCK001 never fired. A clean Containerfile must
+        still count as scanned with no findings.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            no_user = os.path.join(tmp, "Containerfile")
+            with open(no_user, "w") as fh:
+                fh.write("FROM python:3.12\n")
+            clean = os.path.join(tmp, "prod.containerfile")
+            with open(clean, "w") as fh:
+                fh.write("FROM python:3.12\nUSER app\n")
+
+            _code, data = scan_json(no_user)
+            self.assertEqual([f["rule_id"] for f in data["findings"]],
+                             ["DOCK001"],
+                             "Containerfile with no USER was not scanned")
+            self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean *.containerfile should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the *.containerfile should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
