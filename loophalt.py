@@ -378,6 +378,8 @@ LANG_BY_EXT = {
     ".yaml": "yaml", ".yml": "yaml",    # Kubernetes manifests live here
     ".dockerfile": "docker",             # prod.dockerfile, the suffix
     # form of the Dockerfile.<env> naming detect_lang already handles
+    ".containerfile": "docker",          # prod.containerfile, the same
+    # suffix form for Podman/Buildah's Containerfile naming
 }
 
 # Extensionless (or oddly suffixed) files whose name alone settles the
@@ -451,8 +453,8 @@ def detect_lang(path, allow_shebang=True):
     to sit at --stdin-filename on disk (PR #417 review fix).
     """
     base = os.path.basename(path)
-    if base.lower().startswith("dockerfile"):
-        return "docker"  # Dockerfile, Dockerfile.prod, Dockerfile.dev…
+    if base.lower().startswith(("dockerfile", "containerfile")):
+        return "docker"  # Dockerfile[.prod], Containerfile[.prod]…
     _, ext = os.path.splitext(base)
     if ext:
         return (LANG_BY_EXT.get(ext.lower()) or
