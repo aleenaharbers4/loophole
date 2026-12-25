@@ -22530,6 +22530,105 @@ class TestCookie001Cs(unittest.TestCase):
         )
         self.assertEqual(self._scan_cs(clean), [])
 
+class TestRedir001PyLocalPathGuard(unittest.TestCase):
+    """REDIR001 (Python): a proven single-'/' local path stays silent.
+
+    The rule's own fix text recommends requiring a local path, but the
+    guard idiom itself still fired. Only the full guard counts: a lone
+    startswith("/") admits protocol-relative //evil.example targets.
+    """
+
+    def _scan_py(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".py", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "REDIR001"]
+        finally:
+            os.unlink(path)
+
+    HEAD = ("from flask import request, redirect\n"
+            "def go():\n"
+            "    url = request.args.get('next', '/')\n")
+
+    def test_local_path_guards_stay_silent(self):
+        cases = [
+            # Positive guard block containing the sink.
+            self.HEAD
+            + "    if url.startswith('/') and not url.startswith('//'):\n"
+              "        return redirect(url)\n"
+              "    return redirect('/home')\n",
+            # Same guard, clauses reversed.
+            self.HEAD
+            + "    if not url.startswith('//') and url.startswith('/'):\n"
+              "        return redirect(url)\n"
+              "    return redirect('/home')\n",
+            # One-line suite.
+            self.HEAD
+            + "    if url.startswith('/') and not url.startswith('//'):"
+              " return redirect(url)\n"
+              "    return redirect('/home')\n",
+            # Negative guard whose rejection branch exits.
+            self.HEAD
+            + "    if not url.startswith('/') or url.startswith('//'):\n"
+              "        return redirect('/home')\n"
+              "    return redirect(url)\n",
+        ]
+        for src in cases:
+            self.assertEqual(self._scan_py(src), [],
+                             f"guarded redirect must stay silent:\n{src}")
+
+    def test_incomplete_or_bypassed_guards_still_fire(self):
+        cases = [
+            # Lone startswith("/") admits //evil.example.
+            self.HEAD
+            + "    if url.startswith('/'):\n"
+              "        return redirect(url)\n"
+              "    return redirect('/home')\n",
+            # 'or' instead of 'and' proves nothing.
+            self.HEAD
+            + "    if url.startswith('/') or not url.startswith('//'):\n"
+              "        return redirect(url)\n"
+              "    return redirect('/home')\n",
+            # Sink in the guard's else branch.
+            self.HEAD
+            + "    if url.startswith('/') and not url.startswith('//'):\n"
+              "        return redirect('/home')\n"
+              "    else:\n"
+              "        return redirect(url)\n",
+            # Sink after the positive block has ended.
+            self.HEAD
+            + "    if url.startswith('/') and not url.startswith('//'):\n"
+              "        pass\n"
+              "    return redirect(url)\n",
+            # Negative guard whose rejection branch does not exit.
+            self.HEAD
+            + "    if not url.startswith('/') or url.startswith('//'):\n"
+              "        pass\n"
+              "    return redirect(url)\n",
+            # Guard on a different variable.
+            self.HEAD
+            + "    other = request.args.get('other', '/')\n"
+              "    if other.startswith('/') and not other.startswith('//'):\n"
+              "        return redirect(url)\n"
+              "    return redirect('/home')\n",
+            # Reassignment after the guard voids it.
+            self.HEAD
+            + "    if not url.startswith('/') or url.startswith('//'):\n"
+              "        return redirect('/home')\n"
+              "    url = request.args.get('next', '/')\n"
+              "    return redirect(url)\n",
+        ]
+        for src in cases:
+            hits = self._scan_py(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 REDIR001 for:\n{src}")
+
+
 class TestRedir001Cs(unittest.TestCase):
     """Issue #595: REDIR001 C# Response.Redirect / Redirect / RedirectPermanent."""
 
