@@ -8332,6 +8332,36 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the *.containerfile should count as scanned")
 
+    def test_legacy_php_extensions_are_scanned_as_php(self):
+        """A .php5 file was never scanned.
+
+        The versioned legacy extensions (.php3/.php4/.php5, and .phps
+        which serves the source) had no LANG_BY_EXT entry, so legacy
+        PHP — exactly where old vulnerabilities live, and which old
+        hosts still execute — was skipped entirely while the same
+        code in a .php file fired EVAL001. A clean legacy file must
+        still count as scanned with no findings.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            for ext in ("php3", "php4", "php5", "phps"):
+                vuln = os.path.join(tmp, "legacy." + ext)
+                with open(vuln, "w") as fh:
+                    fh.write("<?php\neval($_GET['code']);\n")
+                _code, data = scan_json(vuln)
+                self.assertIn("EVAL001",
+                              [f["rule_id"] for f in data["findings"]],
+                              "." + ext + " file was not scanned as PHP")
+                self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.php5")
+            with open(clean, "w") as fh:
+                fh.write("<?php\n$x = 1;\n")
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .php5 file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .php5 file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
