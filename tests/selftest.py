@@ -27188,7 +27188,25 @@ class TestKubernetesProcMount(unittest.TestCase):
           'data:\n  pod.yaml: |\n    securityContext:\n'
           '      procMount: Unmasked\n', 0),
          ('note: "securityContext: procMount: Unmasked"\n', 0),
-         ('other:\n  procMount: Unmasked\n', 0)]
+         ('other:\n  procMount: Unmasked\n', 0),
+         # Anchor/tag prefixes do not hide the scalar.
+         ('securityContext:\n  procMount: &pm Unmasked\n', 1),
+         ('securityContext:\n  procMount: !!str Unmasked\n', 1),
+         # Flow form, also nested in a flow containers list and
+         # behind an anchor on the mapping itself.
+         ('securityContext: {procMount: Unmasked}\n', 1),
+         ("securityContext: {procMount: 'Unmasked'}\n", 1),
+         ('securityContext: {runAsUser: 1000, procMount: Unmasked}\n', 1),
+         ('containers: [{name: web, securityContext: '
+          '{procMount: Unmasked}}]\n', 1),
+         ('securityContext: &sc {procMount: Unmasked}\n', 1),
+         # Safe / quoted-string / wrong-parent flow forms stay silent.
+         ('securityContext: {procMount: Default}\n', 0),
+         ('securityContext: {note: "procMount: Unmasked"}\n', 0),
+         ('other: {procMount: Unmasked}\n', 0),
+         ('containers: [{name: web, note: '
+          '"securityContext: {procMount: Unmasked}"}]\n', 0),
+         ('data: {securityContext: {procMount: Unmasked}}\n', 0)]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
                 path = os.path.join(directory, "pod.yaml")
