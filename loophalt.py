@@ -366,6 +366,9 @@ LANG_BY_EXT = {
     ".pyi": "py",                       # typed stubs can hold hardcoded secrets
     ".go": "go",
     ".php": "php", ".phtml": "php",
+    ".php3": "php", ".php4": "php", ".php5": "php", ".phps": "php",
+    # legacy versioned extensions still execute on old hosts
+    # (and .phps serves the source) — where old vulns live
     ".rb": "rb", ".erb": "rb",  # ERB templates scanned as plain Ruby text
     ".rake": "rb", ".gemspec": "rb",    # plain Ruby under another name
     ".vue": "js", ".svelte": "js",      # single-file components: only
