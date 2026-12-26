@@ -27159,6 +27159,20 @@ class TestKubernetesHostPort(unittest.TestCase):
             ('note: "hostPort: 8080"\n', 0),
             ('note: |\n  hostPort: 8080\n', 0),
             ('metadata:\n  annotations:\n    example: "a # comment"\nspec:\n  containers:\n    - ports:\n        - containerPort: 8080\n          hostPort: 8080\n', 1),
+            # Anchor/tag prefixes do not hide the port.
+            ('ports:\n  - hostPort: &hp 8080\n', 1),
+            ('ports:\n  - hostPort: !!int 8080\n', 1),
+            # Flow form, also nested in a flow containers list.
+            ('ports: [{containerPort: 8080, hostPort: 8080}]\n', 1),
+            ('containers: [{name: web, ports: [{hostPort: 80}]}]\n', 1),
+            # A quoted "8080" is a string and hostPort: 0 binds
+            # nothing; the pair named only inside a quoted string
+            # or a ConfigMap data: payload stays silent.
+            ('ports:\n  - hostPort: "8080"\n', 0),
+            ('ports:\n  - hostPort: 0\n', 0),
+            ('ports: [{hostPort: 0}]\n', 0),
+            ('ports: [{note: "hostPort: 8080"}]\n', 0),
+            ('data: {ports: [{hostPort: 8080}]}\n', 0),
         ]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:

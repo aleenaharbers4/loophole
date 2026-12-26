@@ -32203,10 +32203,41 @@ def rule_KUB005(ctx):
 
 
 def rule_KUB011(ctx):
-    """Container binds a hostPort on the node network."""
+    """Container binds a hostPort on the node network.
+
+    Block form (``hostPort: 8080``, an anchor/tag prefix does not
+    hide the port) and flow form (``ports: [{hostPort: 8080}]``)
+    alike. The port must be an unquoted positive integer — a quoted
+    ``"8080"`` is a YAML string the API would reject, and
+    ``hostPort: 0`` binds nothing — and the flow key must be a
+    flow-mapping key (after ``{`` or ``,``) with quoted strings
+    naming the pair blanked first, so a string merely quoting the
+    setting cannot fire. A ConfigMap data:/stringData:/binaryData:
+    payload is text, not a pod spec.
+    """
     out = []
+    pair = (r"[\"']?hostPort[\"']?\s*:\s*"
+            r"(?:(?:&[\w-]+|!!?\w+)\s+)?[1-9][0-9]*\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
-        if path[-1] != "hostPort":
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
+        unsafe = (path[-1:] == ("hostPort",)
+                  and re.fullmatch(r"[1-9][0-9]*", scalar.rstrip(","))
+                  is not None)
+        if not unsafe and "{" in scalar:
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", scalar)
+            unsafe = re.search(flow_pair, flow) is not None or \
+                re.search(r"(?:[,{]\s*)?(?<![\w-])" + pair,
+                          flow) is not None
+        if not unsafe:
             continue
         out.append(ctx.hit(
             "KUB011", "medium", "Kubernetes container exposes a hostPort", number,
