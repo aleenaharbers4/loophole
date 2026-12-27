@@ -27688,6 +27688,18 @@ class TestKubernetesRootGroup(unittest.TestCase):
             ('note: |\n  securityContext:\n    runAsGroup: 0\n', 0),
             ('data:\n  pod.yaml: |\n    securityContext:\n'
              '      fsGroup: 0\n', 0),
+            # Anchor/tag prefixes and nested flow form.
+            ('securityContext:\n  runAsGroup: &g 0\n', 1),
+            ('securityContext:\n  fsGroup: !!int 0\n', 1),
+            ('securityContext: &sc {runAsGroup: 0}\n', 1),
+            ('securityContext: {runAsGroup: &g 0}\n', 1),
+            ('spec: {containers: [{securityContext: '
+             '{fsGroup: 0}}]}\n', 1),
+            ('securityContext: {runAsGroup: 1000, fsGroup: 2000}\n', 0),
+            ('securityContext: {note: "runAsGroup: 0"}\n', 0),
+            ('note: "securityContext: {runAsGroup: 0}"\n', 0),
+            ('data:\n  securityContext:\n    runAsGroup: 0\n', 0),
+            ('data: {securityContext: {fsGroup: 0}}\n', 0),
         ]
         for source, expected in cases:
             with self.subTest(source=source), \

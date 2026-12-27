@@ -31562,19 +31562,50 @@ def _yaml_block_values(ctx):
 
 
 def rule_KUB016(ctx):
-    """Kubernetes runAsGroup / fsGroup is the root group (0)."""
+    """Kubernetes runAsGroup / fsGroup is the root group (0).
+
+    Block form (``securityContext:`` / ``runAsGroup: 0``, an anchor/tag
+    prefix on the scalar does not hide it) and flow form
+    (``securityContext: {runAsGroup: 0}``, also nested inside a flow
+    ``containers:`` list) alike, mirroring KUB012. The flow key must
+    be a flow-mapping key (after ``{`` or ``,``), and quoted strings
+    naming the pair are blanked first, so a string value merely
+    quoting the setting cannot fire; a quoted zero still counts. A
+    ConfigMap data:/stringData:/binaryData: payload is text, not a
+    pod spec.
+    """
     out = []
+    pair = (r"[" + "\"'" + r"]?(?:runAsGroup|fsGroup)[" + "\"'" +
+            r"]?\s*:\s*(?:(?:&[\w-]+|!!?\w+)\s+)?"
+            r"[" + "\"'" + r"]?0[" + "\"'" + r"]?\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
-        keys = []
-        if path and path[-1] in ("runAsGroup", "fsGroup"):
-            keys = [path[-1]]
-        elif path and path[-1] == "securityContext" and value.startswith("{"):
-            # Flow form: securityContext: {runAsGroup: 0}
-            keys = [k for k in ("runAsGroup", "fsGroup")
-                    if re.search(r"\b" + k + r"\s*:\s*[\"']?0[\"']?\s*[,}]",
-                                 value)]
-        if keys and (path[-1] == "securityContext"
-                     or value.strip("\"'") == "0"):
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
+        unsafe = (bool(path) and path[-1] in ("runAsGroup", "fsGroup")
+                  and scalar.strip("\"'") == "0")
+        if not unsafe and "{" in scalar:
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", scalar)
+            if path and path[-1] == "securityContext":
+                unsafe = re.search(flow_pair, flow) is not None
+            else:
+                # Nested flow: containers: [{securityContext:
+                # {fsGroup: 0}}] — the pair must sit inside the
+                # securityContext mapping, not merely somewhere
+                # else on the line.
+                unsafe = re.search(
+                    r"[" + "\"'" + r"]?securityContext[" + "\"'" +
+                    r"]?\s*:\s*(?:(?:&[\w-]+|!!?\w+)\s+)?"
+                    r"\{[^{}]*?(?:[,{]\s*)?(?<![\w-])" + pair,
+                    flow) is not None
+        if unsafe:
             out.append(ctx.hit(
                 "KUB016", "high",
                 "Kubernetes runAsGroup/fsGroup: 0 runs with the "
@@ -31586,7 +31617,6 @@ def rule_KUB016(ctx):
                 "Set runAsGroup/fsGroup to a non-zero group id, "
                 "matching the unprivileged user the workload runs as."))
     return out
-
 
 def rule_KUB018(ctx):
     """Kubernetes windowsOptions runAsUserName: ContainerAdministrator
