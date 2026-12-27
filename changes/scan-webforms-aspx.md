@@ -1,0 +1,1 @@
+- ASP.NET Web Forms files (`.aspx`, `.ascx`, `.ashx`, `.asmx`) are now scanned as C#, like Razor views already were — the inline `<script runat="server">` code in legacy pages was previously skipped entirely, so SQL injection and hardcoded secrets there were invisible.
