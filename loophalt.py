@@ -31770,27 +31770,72 @@ def rule_KUB007(ctx):
 
 
 def rule_KUB006(ctx):
-    """Kubernetes container adds broad capabilities."""
+    """Kubernetes container adds broad capabilities.
+
+    Block form (``capabilities:`` / ``add: [SYS_ADMIN]``, an anchor/tag
+    prefix on the list, a list item or a capability does not hide it)
+    and flow form (``capabilities: {add: [SYS_ADMIN]}``, also nested
+    inside a flow ``securityContext``/``containers:`` list) alike,
+    mirroring KUB012/KUB015. Only the ``add:`` list is read, so a
+    ``drop: [ALL]`` beside it stays silent, and quoted strings naming
+    the pair are blanked first, so a string value merely quoting the
+    setting cannot fire; a quoted capability still counts. A ConfigMap
+    data:/stringData:/binaryData: payload is text, not a pod spec.
+    """
+    unsafe_caps = {
+        "SYS_ADMIN", "NET_ADMIN", "ALL",
+        # Pod Security Standards (restricted) permit only
+        # NET_BIND_SERVICE; these are container-escape /
+        # privilege primitives too (issue #1173).
+        "SYS_PTRACE", "SYS_MODULE", "NET_RAW", "DAC_OVERRIDE",
+        "SETUID", "SETGID", "AUDIT_WRITE", "SYS_TIME", "MKNOD",
+    }
+    anchor = r"(?:(?:&[\w-]+|!!?\w+)\s+)?"
+    add_list = (r"[" + "\"'" + r"]?add[" + "\"'" + r"]?\s*:\s*" + anchor +
+                r"(?:\[([^\]]*)\]|[" + "\"'" + r"]?([A-Z_]+)[" + "\"'" +
+                r"]?\s*(?=[,}]))")
     out = []
     for number, path, value in _yaml_block_values(ctx):
-        if path[-2:] != ("capabilities", "add"):
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
             continue
-        values = value[1:-1].split(",") if value.startswith("[") and value.endswith("]") else [value]
-        unsafe = any(v.strip().strip("\"'") in {
-            "SYS_ADMIN", "NET_ADMIN", "ALL",
-            # Pod Security Standards (restricted) permit only
-            # NET_BIND_SERVICE; these are container-escape /
-            # privilege primitives too (issue #1173).
-            "SYS_PTRACE", "SYS_MODULE", "NET_RAW", "DAC_OVERRIDE",
-            "SETUID", "SETGID", "AUDIT_WRITE", "SYS_TIME", "MKNOD",
-        } for v in values)
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
+        values = []
+        if path[-2:] == ("capabilities", "add"):
+            values = (scalar[1:-1].split(",")
+                      if scalar.startswith("[") and scalar.endswith("]")
+                      else [scalar])
+        elif "{" in scalar:
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", scalar)
+            if path and path[-1] == "capabilities":
+                match = re.search(r"(?:^|[,{]\s*)" + add_list, flow)
+            else:
+                # Nested flow: the add list must sit inside the
+                # capabilities mapping, not merely somewhere else
+                # on the line.
+                match = re.search(
+                    r"[" + "\"'" + r"]?capabilities[" + "\"'" +
+                    r"]?\s*:\s*" + anchor + r"\{[^{}]*?"
+                    r"(?:[,{]\s*)?(?<![\w-])" + add_list, flow)
+            if match:
+                values = ((match.group(1) or "").split(",")
+                          if match.group(1) is not None
+                          else [match.group(2)])
+        unsafe = any(
+            re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                   v.strip()).strip("\"'") in unsafe_caps
+            for v in values)
         if unsafe:
             out.append(ctx.hit(
                 "KUB006", "high", "Kubernetes container adds broad capabilities", number,
                 "Added capabilities such as SYS_ADMIN, SYS_PTRACE, SYS_MODULE, NET_RAW, DAC_OVERRIDE or SETUID grant broad powers that weaken the container boundary and increase the impact of a compromise.",
                 "Drop ALL capabilities and add only the narrow capabilities the workload needs, such as NET_BIND_SERVICE."))
     return out
-
 
 def _kub_true_lines(ctx, keys):
     """Line numbers where one of ``keys`` is set to YAML true.
