@@ -375,6 +375,9 @@ LANG_BY_EXT = {
     # their <script> blocks are scanned (issue #146)
     ".cs": "cs",                          # C# (issue #42)
     ".cshtml": "cs", ".razor": "cs",      # Razor views scanned as C# (issue #848)
+    ".aspx": "cs", ".ascx": "cs", ".ashx": "cs", ".asmx": "cs",
+    # ASP.NET Web Forms pages/controls/handlers/services carry inline
+    # C# in <script runat="server"> — legacy apps, where old vulns live
     ".rs": "rs",                        # Rust (issue #43)
     ".tf": "tf", ".tfvars": "tf",         # Terraform; .tfvars variable
     # files routinely hold the secrets themselves
