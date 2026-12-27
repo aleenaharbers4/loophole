@@ -1,0 +1,1 @@
+- **KUB006 flow-form capabilities** — `capabilities: {add: [SYS_ADMIN]}` (also nested in a flow `securityContext`/`containers:` list, and behind anchor/tag prefixes) now fires like the block form; a `drop: [ALL]` beside it, a quoted string naming the setting, and a ConfigMap `data:` payload stay silent. Selftest cases added.

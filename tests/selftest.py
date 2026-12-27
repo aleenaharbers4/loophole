@@ -27638,7 +27638,24 @@ class TestKubernetesCapabilities(unittest.TestCase):
           '      add: [ALL]\n',
           1),
          ('capabilities:\n  add: [\n    SYS_ADMIN, # broad\n    NET_ADMIN\n  ]\n', 1),
-         ("note: user's example\ncapabilities:\n  add: [ALL]\n", 1)]
+         ("note: user's example\ncapabilities:\n  add: [ALL]\n", 1),
+         # Flow form, nested flow, and anchor/tag prefixes.
+         ('capabilities: {add: [SYS_ADMIN]}\n', 1),
+         ('securityContext: {capabilities: {add: [ALL]}}\n', 1),
+         ('spec: {containers: [{securityContext: '
+          '{capabilities: {add: [ALL]}}}]}\n', 1),
+         ('securityContext: {capabilities: {drop: [ALL], '
+          'add: [NET_RAW]}}\n', 1),
+         ('capabilities:\n  add: &caps [SYS_ADMIN]\n', 1),
+         ('capabilities:\n  add:\n    - &c SYS_ADMIN\n', 1),
+         ('capabilities:\n  add: [!!str SYS_ADMIN]\n', 1),
+         ('capabilities: &caps {add: [SYS_ADMIN]}\n', 1),
+         ('securityContext: {capabilities: '
+          '{drop: [ALL], add: [NET_BIND_SERVICE]}}\n', 0),
+         ('securityContext: {note: "capabilities: {add: [ALL]}"}\n', 0),
+         ('other: {add: [ALL]}\n', 0),
+         ('data:\n  capabilities:\n    add: [ALL]\n', 0),
+         ('data: {capabilities: {add: [ALL]}}\n', 0)]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
                 path = os.path.join(directory, "pod.yaml")
