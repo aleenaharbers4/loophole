@@ -1,0 +1,1 @@
+- **KUB016 anchor/tag and nested-flow root group** — `runAsGroup: &g 0`, `fsGroup: !!int 0`, `securityContext: &sc {runAsGroup: 0}` and a root group nested in a flow `containers:` list now fire like the plain forms; a quoted string naming the setting and a ConfigMap `data:` payload stay silent. Selftest cases added.
