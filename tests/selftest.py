@@ -8362,6 +8362,45 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .php5 file should count as scanned")
 
+    def test_webforms_files_are_scanned_as_csharp(self):
+        """An .aspx page was never scanned.
+
+        Razor views (.cshtml/.razor) scan as C#, but the older Web
+        Forms extensions (.aspx pages, .ascx controls, .ashx
+        handlers, .asmx services) had no LANG_BY_EXT entry, so the
+        inline C# in <script runat="server"> — exactly where legacy
+        SQL injection and hardcoded secrets live — was skipped
+        entirely while the same code in a .cs file fired SQLI006.
+        A clean page must still count as scanned with no findings.
+        """
+        body = ("<%@ Page Language=\"C#\" %>\n"
+                "<script runat=\"server\">\n"
+                "void Page_Load() {\n"
+                "    var q = Request.QueryString[\"id\"];\n"
+                "    var cmd = new SqlCommand("
+                "\"SELECT * FROM users WHERE id = \" + q, conn);\n"
+                "}\n</script>\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            for ext in ("aspx", "ascx", "ashx", "asmx"):
+                vuln = os.path.join(tmp, "legacy." + ext)
+                with open(vuln, "w") as fh:
+                    fh.write(body)
+                _code, data = scan_json(vuln)
+                self.assertIn("SQLI006",
+                              [f["rule_id"] for f in data["findings"]],
+                              "." + ext + " file was not scanned as C#")
+                self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.aspx")
+            with open(clean, "w") as fh:
+                fh.write("<%@ Page Language=\"C#\" %>\n"
+                         "<html><body>Hello</body></html>\n")
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .aspx file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .aspx file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
