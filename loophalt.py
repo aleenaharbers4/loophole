@@ -32337,25 +32337,12 @@ def rule_KUB033(ctx):
     out = []
     seen = set()
 
+    # Collect line numbers first and emit the hits in this
+    # function's own body below: the --explain metadata reader
+    # does not descend into nested functions, so a ctx.hit()
+    # inside add() would leave KUB033 with no metadata.
     def add(number):
-        if number in seen:
-            return
         seen.add(number)
-        out.append(ctx.hit(
-            "KUB033", "medium",
-            "Kubernetes toleration operator: Exists with no key "
-            "tolerates every taint",
-            number,
-            "A toleration with operator: Exists and no key matches "
-            "all taint keys, values and effects, so the pod can "
-            "schedule onto any node -- including control-plane "
-            "nodes and nodes tainted to reserve them for sensitive "
-            "or isolated workloads. The taints operators rely on "
-            "to keep ordinary workloads off those nodes are "
-            "silently defeated.",
-            "Scope the toleration to the taint it is meant for: "
-            "set key (and effect) to the specific taint, e.g. "
-            "key: dedicated, operator: Exists, effect: NoSchedule."))
 
     def blanket(segment):
         # One flow mapping {operator: Exists, ...}: fires only when
@@ -32456,6 +32443,22 @@ def rule_KUB033(ctx):
         if start:
             tol_indent = len(start.group(1))
     flush()
+    for number in sorted(seen):
+        out.append(ctx.hit(
+            "KUB033", "medium",
+            "Kubernetes toleration operator: Exists with no key "
+            "tolerates every taint",
+            number,
+            "A toleration with operator: Exists and no key matches "
+            "all taint keys, values and effects, so the pod can "
+            "schedule onto any node -- including control-plane "
+            "nodes and nodes tainted to reserve them for sensitive "
+            "or isolated workloads. The taints operators rely on "
+            "to keep ordinary workloads off those nodes are "
+            "silently defeated.",
+            "Scope the toleration to the taint it is meant for: "
+            "set key (and effect) to the specific taint, e.g. "
+            "key: dedicated, operator: Exists, effect: NoSchedule."))
     return out
 
 
