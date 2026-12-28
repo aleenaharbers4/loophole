@@ -373,6 +373,8 @@ LANG_BY_EXT = {
     ".rake": "rb", ".gemspec": "rb",    # plain Ruby under another name
     ".vue": "js", ".svelte": "js",      # single-file components: only
     # their <script> blocks are scanned (issue #146)
+    ".ejs": "js",                        # EJS templates scanned as plain
+    # JS text, like .erb as Ruby — scriptlets hold real server-side JS
     ".cs": "cs",                          # C# (issue #42)
     ".cshtml": "cs", ".razor": "cs",      # Razor views scanned as C# (issue #848)
     ".aspx": "cs", ".ascx": "cs", ".ashx": "cs", ".asmx": "cs",
