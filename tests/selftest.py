@@ -28031,6 +28031,29 @@ class TestKubernetesHostPath(unittest.TestCase):
              '        hostPath:\n          path: /\n', 0),
             ('other:\n  path: /\n', 0),
             ('hostPath:\n  type: Directory\n', 0),
+            # Anchor/tag prefixes and the nested flow form fire too
+            # (mirroring KUB012/KUB015).
+            ('hostPath: &hp {path: /etc}\n', 1),
+            ('hostPath: !!map {path: /etc}\n', 1),
+            ('hostPath: {path: &p /etc}\n', 1),
+            ('hostPath: {"path": /etc}\n', 1),
+            ('hostPath: {path: "C:\\\\host dir"}\n', 1),
+            ('volumes: [{name: host, hostPath: {path: /etc}}]\n', 1),
+            ('volumes: [{hostPath: &hp {path: /etc}}]\n', 1),
+            ('spec: {volumes: [{hostPath: {path: /etc}}]}\n', 1),
+            # No directory named, or the pair only quoted / in a
+            # ConfigMap payload, stays silent.
+            ('hostPath: {type: path}\n', 0),
+            ('hostPath: {type: Directory, note: path}\n', 0),
+            ('hostPath: {note: "path: /etc"}\n', 0),
+            ('hostPath: {path: ""}\n', 0),
+            ('hostPath:\n  path: ~\n', 0),
+            ('note: "{hostPath: {path: /etc}}"\n', 0),
+            ('kind: ConfigMap\ndata:\n  hostPath:\n    path: /\n', 0),
+            ('kind: ConfigMap\nstringData:\n'
+             '  hostPath: {path: /}\n', 0),
+            ('volumes: [{hostPath: {type: Directory}, '
+             'note: "path: /etc"}]\n', 0),
         ]
         for source, expected in cases:
             with self.subTest(source=source), \

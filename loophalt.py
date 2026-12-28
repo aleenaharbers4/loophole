@@ -32112,18 +32112,56 @@ def rule_KUB017(ctx):
 
 
 def rule_KUB008(ctx):
-    """Kubernetes hostPath volume mounts a node directory."""
+    """Kubernetes hostPath volume mounts a node directory.
+
+    Block form (``hostPath:`` / ``path: <dir>``) and flow form
+    (``hostPath: {path: <dir>}``, also nested inside a flow
+    ``volumes:`` list) alike, mirroring KUB012/KUB015: an anchor/tag
+    prefix on the flow mapping or on the path value does not hide
+    it, and a quoted ``path`` key still counts. The flow ``path``
+    must be a flow-mapping key (after ``{`` or ``,``) with a
+    non-empty value, and quoted strings naming the pair are blanked
+    first, so a string value merely quoting the setting -- or a
+    ``type: path`` value naming no directory -- cannot fire; a
+    quoted directory (even one containing a colon or a space) still
+    counts. A ConfigMap data:/stringData:/binaryData: payload is
+    text, not a pod spec.
+    """
     out = []
+    pair = (r"[\"']?path[\"']?\s*:\s*"
+            r"(?:(?:&[\w-]+|!!?\w+)\s+)?"
+            r"(?:\"[^\"]+\"|'[^']+'"
+            r"|(?!(?:~|null|Null|NULL)\s*(?=[,}]))[^\s,}\]\"']+)"
+            r"\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
-        # Block form: hostPath: / path: <dir>. Flow form:
-        # hostPath: {path: <dir>}. Going through _yaml_block_values
-        # keeps hostPath text inside a ConfigMap data: block, a
-        # comment or a quoted string silent.
-        block = path[-2:] == ("hostPath", "path")
-        flow = (path[-1:] == ("hostPath",)
-                and value.lstrip().startswith("{")
-                and "path" in value)
-        if not (block or flow):
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
+        unsafe = (path[-2:] == ("hostPath", "path")
+                  and scalar.strip("\"'").rstrip(",")
+                  not in ("", "~", "null", "Null", "NULL"))
+        if not unsafe and "{" in scalar:
+            # Blank only quoted strings naming the pair; a quoted
+            # directory may itself contain a colon or a space.
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: "''" if re.search(
+                    r"\b(?:hostPath|path)\s*:", m.group(0)[1:-1])
+                else m.group(0), scalar)
+            if path and path[-1] == "hostPath":
+                unsafe = re.search(flow_pair, flow) is not None
+            else:
+                # Nested flow: volumes: [{hostPath: {path: /etc}}]
+                # -- the pair must sit inside the hostPath mapping,
+                # not merely somewhere else on the line.
+                unsafe = re.search(
+                    r"[\"']?hostPath[\"']?\s*:\s*"
+                    r"(?:(?:&[\w-]+|!!?\w+)\s+)?\{[^{}]*?"
+                    r"(?:[,{]\s*)?(?<![\w-])" + pair, flow) is not None
+        if not unsafe:
             continue
         out.append(ctx.hit(
             "KUB008", "high",
