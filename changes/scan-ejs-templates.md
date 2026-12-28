@@ -1,0 +1,1 @@
+- EJS templates (`.ejs`) are now scanned as JavaScript, like `.erb` as Ruby — scriptlets hold real server-side JS, but the extension had no language mapping, so templates were skipped entirely.

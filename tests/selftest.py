@@ -8401,6 +8401,35 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .aspx file should count as scanned")
 
+    def test_ejs_templates_are_scanned_as_javascript(self):
+        """An .ejs template was never scanned.
+
+        EJS scriptlets hold real server-side JavaScript, but .ejs
+        had no LANG_BY_EXT entry, so a template was skipped entirely
+        while the same code in a .js file fired EVAL001 — unlike
+        .erb templates, which already scan as plain Ruby text. A
+        clean template must still count as scanned with no findings.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            vuln = os.path.join(tmp, "page.ejs")
+            with open(vuln, "w") as fh:
+                fh.write("<h1><%= title %></h1>\n"
+                         "<% eval(req.query.code); %>\n")
+            _code, data = scan_json(vuln)
+            self.assertIn("EVAL001",
+                          [f["rule_id"] for f in data["findings"]],
+                          ".ejs file was not scanned as JavaScript")
+            self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.ejs")
+            with open(clean, "w") as fh:
+                fh.write("<h1><%= title %></h1>\n")
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .ejs file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .ejs file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
