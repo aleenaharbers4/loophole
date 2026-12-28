@@ -27795,6 +27795,30 @@ class TestKubernetesWindowsAdmin(unittest.TestCase):
              '  note: "runAsUserName: ContainerAdministrator"\n', 0),
             ('securityContext: {note: "runAsUserName: '
              'ContainerAdministrator"}\n', 0),
+            # Anchor/tag prefixes, a quoted flow key and the nested
+            # flow form fire too (mirroring KUB015).
+            ('windowsOptions: &w '
+             '{runAsUserName: ContainerAdministrator}\n', 1),
+            ('windowsOptions: !!map '
+             '{runAsUserName: ContainerAdministrator}\n', 1),
+            ('windowsOptions: {runAsUserName: &u '
+             'ContainerAdministrator}\n', 1),
+            ('windowsOptions: {"runAsUserName": '
+             'ContainerAdministrator}\n', 1),
+            ('securityContext: &s {windowsOptions: '
+             '{runAsUserName: ContainerAdministrator}}\n', 1),
+            ('containers: [{securityContext: {windowsOptions: '
+             '{runAsUserName: ContainerAdministrator}}}]\n', 1),
+            ('windowsOptions:\n'
+             '  runAsUserName: &u !!str ContainerAdministrator\n', 1),
+            # The pair outside windowsOptions stays silent.
+            ('securityContext: '
+             '{runAsUserName: ContainerAdministrator}\n', 0),
+            ('securityContext: {windowsOptions: '
+             '{runAsUserName: ContainerUser}, '
+             'runAsUserName: ContainerAdministrator}\n', 0),
+            ('containers: [{note: "windowsOptions: '
+             '{runAsUserName: ContainerAdministrator}"}]\n', 0),
         ]
         for source, expected in cases:
             with self.subTest(source=source), \
