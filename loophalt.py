@@ -31623,31 +31623,56 @@ def rule_KUB016(ctx):
 
 def rule_KUB018(ctx):
     """Kubernetes windowsOptions runAsUserName: ContainerAdministrator
-    runs the Windows container as the local administrator."""
+    runs the Windows container as the local administrator.
+
+    Judged like the sibling windowsOptions rule KUB015: block form
+    and flow form alike, an anchor/tag prefix on the scalar, on the
+    flow mapping itself, or on the flow value does not hide it, a
+    quoted flow key still counts, and the flow form also fires
+    nested inside a flow ``containers:`` list. The pair must sit
+    inside the ``windowsOptions`` mapping, so a ``runAsUserName``
+    beside it -- or named only inside a quoted string, a comment,
+    or a ConfigMap data:/stringData:/binaryData: payload -- stays
+    silent.
+    """
     out = []
+    pair = (r"[\"']?runAsUserName[\"']?\s*:\s*"
+            r"(?:(?:&[\w-]+|!!?\w+)\s+)?"
+            r"[\"']?ContainerAdministrator[\"']?\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
         # A ConfigMap data:/stringData:/binaryData: payload naming the
         # setting is text, not a pod spec.
         if any(key in ("data", "stringData", "binaryData") for key in path):
             continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
         if path[-2:] == ("windowsOptions", "runAsUserName"):
-            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
-            unsafe = scalar.strip("\"'").lower() == "containeradministrator"
-        elif (path and path[-1] in ("windowsOptions", "securityContext")
-              and value.startswith("{")):
-            # Flow form: windowsOptions: {runAsUserName: ...} or
-            # securityContext: {windowsOptions: {runAsUserName: ...}}.
-            # Blank quoted strings naming the pair (they contain a
-            # colon or a space); a quoted user name stays visible.
+            unsafe = (scalar.strip("\"'").lower()
+                      == "containeradministrator")
+        elif "{" in scalar:
+            # Flow form: windowsOptions: {runAsUserName: ...},
+            # securityContext: {windowsOptions: {...}}, or nested
+            # in a flow containers: list. Blank quoted strings
+            # naming the pair (they contain a colon or a space); a
+            # quoted key or user name stays visible.
             flow = re.sub(
                 r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
                 lambda m: m.group(0)
                 if not any(c in m.group(0)[1:-1] for c in ": ")
-                else "''", value)
-            unsafe = bool(re.search(
-                r"(?:^|[{,]\s*)(?:windowsOptions\s*:\s*\{\s*)?"
-                r"runAsUserName\s*:\s*[\"']?ContainerAdministrator"
-                r"[\"']?\s*[,}]", flow, re.IGNORECASE))
+                else "''", scalar)
+            if path and path[-1] == "windowsOptions":
+                unsafe = re.search(flow_pair, flow,
+                                   re.IGNORECASE) is not None
+            else:
+                # Nested flow: the pair must sit inside the
+                # windowsOptions mapping, not merely somewhere
+                # else on the line.
+                unsafe = re.search(
+                    r"[\"']?windowsOptions[\"']?\s*:\s*"
+                    r"(?:(?:&[\w-]+|!!?\w+)\s+)?\{[^{}]*?"
+                    r"(?:[,{]\s*)?(?<![\w-])" + pair, flow,
+                    re.IGNORECASE) is not None
         else:
             continue
         if unsafe:
