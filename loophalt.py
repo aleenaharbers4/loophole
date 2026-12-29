@@ -32267,20 +32267,56 @@ def rule_KUB019(ctx):
 
 def rule_KUB004(ctx):
     """Container image unpinned or :latest (the DOCK002 lesson, for
-    Kubernetes manifests)."""
+    Kubernetes manifests).
+
+    Judged on the parsed block values (like KUB005/KUB012), not the
+    raw line: the old per-line regex missed the flow form
+    (``containers: [{image: nginx}]``, also nested in a flow
+    ``spec:``) and fired on an anchored/tagged pinned image
+    (``image: &i nginx:1.25`` -- it read the anchor as the image),
+    on a ConfigMap data:/stringData:/binaryData: payload, and
+    inside a text block. Those stay silent now; an anchor/tag
+    prefix, a quoted key or image, and a digest or templated
+    (``{{ ... }}`` / ``${...}``) reference are judged by the image
+    itself, and quoted strings naming the pair are blanked first,
+    so a string value merely quoting the setting cannot fire.
+    """
     out = []
-    for i, line in _iac_lines(ctx):
-        m = re.match(r"\s*-?\s*image:\s*(\S+)", line)
-        if not m:
-            continue
-        image = m.group(1).strip("\"'")
-        if "@sha256:" in image or "${" in image or "{{" in image:
-            continue
+    anchor = r"(?:(?:&[\w-]+|!!?\w+)\s+)*"
+    pair = (r"[\"']?image[\"']?\s*:\s*" + anchor +
+            r"(?:\"([^\"]+)\"|'([^']+)'|([^\s,}\]]+))")
+
+    def unpinned(image):
+        image = image.strip("\"'")
+        if (not image or "@sha256:" in image or "${" in image
+                or "{{" in image):
+            return False
         last = image.rsplit("/", 1)[-1]
-        if ":" not in last or last.endswith(":latest"):
+        return ":" not in last or last.endswith(":latest")
+    for number, path, value in _yaml_block_values(ctx):
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
+        images = []
+        if path[-1:] == ("image",) and not scalar.startswith(("{", "[")):
+            images = [scalar]
+        elif "{" in scalar or "[" in scalar:
+            # Flow form: blank only quoted strings naming the pair;
+            # a quoted image value itself stays visible.
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: "''" if re.search(
+                    r"\bimage\s*:", m.group(0)[1:-1])
+                else m.group(0), scalar)
+            images = [next(g for g in m.groups() if g is not None)
+                      for m in re.finditer(
+                          r"(?:^|[,{\[]\s*)(?<![\w-])" + pair, flow)]
+        if any(unpinned(image) for image in images):
             out.append(ctx.hit(
                 "KUB004", "medium",
-                "Container image unpinned or :latest", i,
+                "Container image unpinned or :latest", number,
                 "An untagged or :latest image makes deploys "
                 "non-reproducible and silently pulls whatever upstream "
                 "publishes next — including compromised images.",

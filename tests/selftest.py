@@ -28624,6 +28624,63 @@ class TestIssue929Kub005RunAsRoot(unittest.TestCase):
                          "k8s_clean.yaml: KUB005 must stay silent")
 
 
+class TestKubernetesImagePinning(unittest.TestCase):
+    """KUB004 judges the parsed YAML value, not the raw line: the
+    flow form fires too, while an anchored/tagged pinned image, a
+    ConfigMap data payload, a text block and a quoted string naming
+    the pair stay silent (mirroring KUB005/KUB012)."""
+
+    def test_block_and_flow_settings(self):
+        cases = [
+            # Block form: untagged / :latest fire, pinned stays silent.
+            ('containers:\n  - image: nginx\n', 1),
+            ('containers:\n  - image: nginx:latest\n', 1),
+            ('containers:\n  - image: nginx:1.25\n', 0),
+            ('image: myreg:5000/app\n', 1),
+            ('image: myreg:5000/app:1.0\n', 0),
+            # Flow form, also nested in a flow spec: and behind a
+            # quoted key/image or an anchor/tag prefix.
+            ('containers: [{image: nginx}]\n', 1),
+            ('containers: [{image: nginx:latest}]\n', 1),
+            ('containers: [{image: nginx:1.25}]\n', 0),
+            ('spec: {containers: [{image: nginx}]}\n', 1),
+            ("containers: [{'image': 'nginx'}]\n", 1),
+            ('containers: [{image: &i nginx}]\n', 1),
+            ('containers: [{image: &i nginx:1.25}]\n', 0),
+            ('containers: [{image: nginx:1.25}, {image: redis}]\n', 1),
+            # Anchor/tag prefixes are not the image itself.
+            ('containers:\n  - image: &i nginx:1.25\n', 0),
+            ('containers:\n  - image: !!str nginx\n', 1),
+            ('containers:\n  - image: &i !!str nginx:latest\n', 1),
+            # Digest and templated references stay silent.
+            ('containers: [{image: nginx@sha256:abc}]\n', 0),
+            ("containers: [{image: '{{ .Values.image }}'}]\n", 0),
+            ('containers:\n  - image: {{ .Values.image }}\n', 0),
+            ('containers:\n  - image: ${IMAGE}\n', 0),
+            # ConfigMap payloads, text blocks, comments and quoted
+            # strings naming the pair are not a pod spec.
+            ('data:\n  image: nginx\n', 0),
+            ('stringData: {image: nginx}\n', 0),
+            ('binaryData:\n  image: nginx\n', 0),
+            ('note: |\n  image: nginx\n', 0),
+            ('note: "image: nginx"\n', 0),
+            ('containers: [{note: "image: nginx", '
+             'image: nginx:1.25}]\n', 0),
+            ('# image: nginx\n', 0),
+            ('containers:\n  - imagePullPolicy: Always\n', 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings
+                        if f["rule_id"] == "KUB004"]
+                self.assertEqual(len(hits), expected)
+
+
 class TestKubernetesRunAsRootValues(unittest.TestCase):
     """KUB005 judges the parsed YAML value, not the raw line: the
     unsafe pair in a trailing comment, quoted as a string, or inside
