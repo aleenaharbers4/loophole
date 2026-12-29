@@ -27135,7 +27135,30 @@ class TestKubernetesSeccomp(unittest.TestCase):
          # under another profile, stays silent.
          ('seccompProfile: {note: "type: Unconfined", type: RuntimeDefault}\n', 0),
          ('securityContext: {note: "seccompProfile: {type: Unconfined}"}\n', 0),
-         ('appArmorProfile: {type: Unconfined}\n', 0)]
+         ('appArmorProfile: {type: Unconfined}\n', 0),
+         # Nested flow containers list, an anchor on the inner
+         # seccompProfile mapping or on the type value, a quoted
+         # seccompProfile key, and stacked anchor/tag prefixes
+         # (mirroring KUB012/KUB016).
+         ('containers: [{name: web, securityContext: '
+          '{seccompProfile: {type: Unconfined}}}]\n', 1),
+         ('securityContext: {seccompProfile: &p '
+          '{type: Unconfined}}\n', 1),
+         ("securityContext: {'seccompProfile': "
+          "{type: Unconfined}}\n", 1),
+         ('seccompProfile: {type: &t Unconfined}\n', 1),
+         ('seccompProfile:\n  type: &t !!str Unconfined\n', 1),
+         # A ConfigMap payload is text, not a pod spec, and a
+         # type: Unconfined under a sibling profile beside a safe
+         # seccompProfile stays silent.
+         ('data:\n  seccompProfile:\n    type: Unconfined\n', 0),
+         ('stringData:\n  seccompProfile:\n'
+          '    type: Unconfined\n', 0),
+         ('data: {seccompProfile: {type: Unconfined}}\n', 0),
+         ('securityContext: {appArmorProfile: {type: Unconfined}, '
+          'seccompProfile: {type: RuntimeDefault}}\n', 0),
+         ('containers: [{note: '
+          '"seccompProfile: {type: Unconfined}"}]\n', 0)]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
                 path = os.path.join(directory, "pod.yaml")

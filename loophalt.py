@@ -31792,42 +31792,53 @@ def rule_KUB007(ctx):
     Block form (``seccompProfile:`` / ``type: Unconfined``, an
     anchor/tag prefix on the scalar does not hide it) and flow form
     (``seccompProfile: {type: Unconfined}``, also nested inside a
-    flow ``securityContext``) alike, mirroring KUB014. The flow
-    ``type`` must be a flow-mapping key (after ``{`` or ``,``), and
-    quoted strings naming the pair are blanked first, so a string
-    value merely quoting the setting cannot fire; a quoted type
-    value (``type: 'Unconfined'``) still counts.
+    flow ``securityContext`` or ``containers:`` list) alike,
+    mirroring KUB012/KUB016. The flow ``type`` must sit inside the
+    ``seccompProfile`` mapping as a flow-mapping key (after ``{``
+    or ``,``), an anchor/tag prefix on that mapping or on the type
+    value does not hide it, and quoted strings naming the pair are
+    blanked first, so a string value merely quoting the setting
+    cannot fire; a quoted key or type value still counts. A
+    ConfigMap data:/stringData:/binaryData: payload is text, not a
+    pod spec.
     """
     out = []
-    flow_type = (r"(?:^|[,{]\s*)[\"']?type[\"']?\s*:\s*"
-                 r"[\"']?Unconfined[\"']?\s*(?=[,}])")
+    anchor = r"(?:(?:&[\w-]+|!!?\w+)\s+)?"
+    pair = (r"[\"']?type[\"']?\s*:\s*" + anchor +
+            r"[\"']?Unconfined[\"']?\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
-        scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
         unsafe = (path[-2:] == ("seccompProfile", "type")
                   and scalar.strip("\"'") == "Unconfined")
-        if not unsafe and path and path[-1] in ("seccompProfile",
-                                                "securityContext") \
-                and scalar.startswith("{"):
+        if not unsafe and "{" in scalar:
             flow = re.sub(
                 r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
                 lambda m: m.group(0)
                 if not any(c in m.group(0)[1:-1] for c in ": ")
                 else "''", scalar)
-            if path[-1] == "seccompProfile":
-                unsafe = re.search(flow_type, flow) is not None
+            if path and path[-1] == "seccompProfile":
+                unsafe = re.search(flow_pair, flow) is not None
             else:
+                # Nested flow: containers: [{securityContext:
+                # {seccompProfile: {type: Unconfined}}}] -- the
+                # pair must sit inside the seccompProfile mapping,
+                # not merely somewhere else on the line.
                 unsafe = re.search(
-                    r"\bseccompProfile\s*:\s*\{[^{}]*?"
-                    r"[\"']?type[\"']?\s*:\s*"
-                    r"[\"']?Unconfined[\"']?\s*(?=[,}])",
+                    r"[\"']?seccompProfile[\"']?\s*:\s*" + anchor +
+                    r"\{[^{}]*?(?:[,{]\s*)?(?<![\w-])" + pair,
                     flow) is not None
         if unsafe:
             out.append(ctx.hit(
-                "KUB007", "high", "Kubernetes seccomp profile is Unconfined", number,
+                "KUB007", "high",
+                "Kubernetes seccomp profile is Unconfined", number,
                 "Disabling seccomp removes the syscall filter protecting the host kernel from a compromised container.",
                 "Use seccompProfile type RuntimeDefault, or a restricted Localhost profile."))
     return out
-
 
 def rule_KUB006(ctx):
     """Kubernetes container adds broad capabilities.
