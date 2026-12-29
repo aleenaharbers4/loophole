@@ -8430,6 +8430,39 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .ejs file should count as scanned")
 
+    def test_csx_scripts_are_scanned_as_csharp(self):
+        """A .csx C# script was never scanned.
+
+        .csx files hold real C# — dotnet-script scripts and Azure
+        Functions run.csx entry points, connection strings and all —
+        but .csx had no LANG_BY_EXT entry, so a script was skipped
+        entirely while the same code in a .cs file fired SEC002 and
+        SQLI006. A clean script must still count as scanned with no
+        findings.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            vuln = os.path.join(tmp, "run.csx")
+            with open(vuln, "w") as fh:
+                fh.write('var password = "Sup3rSecretPassw0rd!";\n'
+                         'var cmd = new SqlCommand('
+                         '"SELECT * FROM Users WHERE Name = \'" + name + "\'");\n')
+            _code, data = scan_json(vuln)
+            rules = [f["rule_id"] for f in data["findings"]]
+            self.assertIn("SEC002", rules,
+                          ".csx file was not scanned as C#")
+            self.assertIn("SQLI006", rules,
+                          ".csx file was not scanned as C#")
+            self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.csx")
+            with open(clean, "w") as fh:
+                fh.write('var greeting = "hello";\n')
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .csx file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .csx file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
