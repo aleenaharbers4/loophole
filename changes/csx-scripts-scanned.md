@@ -1,0 +1,1 @@
+- Scan `.csx` C# script files (dotnet-script, Azure Functions `run.csx`) as C# — they were previously skipped entirely, so hardcoded passwords and SQL injection in them were invisible.
