@@ -1,0 +1,1 @@
+- Scan ASP.NET `Global.asax` and `.master` master pages as C# — the remaining Web Forms file types with inline `<script runat="server">` code were skipped entirely, so SQL injection and hardcoded secrets in them were invisible.

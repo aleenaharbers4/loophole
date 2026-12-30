@@ -8463,6 +8463,47 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .csx file should count as scanned")
 
+    def test_asax_and_master_files_are_scanned_as_csharp(self):
+        """A Global.asax / .master file was never scanned.
+
+        The Web Forms pages/controls/handlers/services (.aspx/.ascx/
+        .ashx/.asmx) scan as C#, but the other two Web Forms file
+        types that carry inline <script runat="server"> C# — the
+        Global.asax application file and .master master pages — had
+        no LANG_BY_EXT entry, so they were skipped entirely while
+        the same code in a .aspx page fired SQLI006 and SEC002.
+        A clean file must still count as scanned with no findings.
+        """
+        body = ("<script runat=\"server\">\n"
+                "void Application_Start() {\n"
+                "    var password = \"Sup3rSecretPassw0rd!\";\n"
+                "    var q = Request.QueryString[\"id\"];\n"
+                "    var cmd = new SqlCommand("
+                "\"SELECT * FROM users WHERE id = \" + q, conn);\n"
+                "}\n</script>\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("Global.asax", "Site.master"):
+                vuln = os.path.join(tmp, name)
+                with open(vuln, "w") as fh:
+                    fh.write(body)
+                _code, data = scan_json(vuln)
+                rules = [f["rule_id"] for f in data["findings"]]
+                self.assertIn("SQLI006", rules,
+                              name + " was not scanned as C#")
+                self.assertIn("SEC002", rules,
+                              name + " was not scanned as C#")
+                self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.master")
+            with open(clean, "w") as fh:
+                fh.write("<%@ Master Language=\"C#\" %>\n"
+                         "<html><body>Hello</body></html>\n")
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .master should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .master should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
