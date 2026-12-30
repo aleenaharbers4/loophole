@@ -26176,6 +26176,48 @@ class TestKub020(unittest.TestCase):
             "volumeMounts:\n  - name: data\n"
             "    # mountPropagation: Bidirectional\n")), 0)
 
+    def test_anchored_tagged_quoted_key_and_configmap(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def kub20(src):
+            return [f for f in loophalt.scan_lines(
+                        "pod.yaml", "yaml", src.splitlines(True))
+                    if f.rule_id == "KUB020"]
+
+        # An anchor/tag prefix on the value and a quoted flow key
+        # do not hide the setting, mirroring KUB012/KUB016; block
+        # form accepts an anchor and a tag together.
+        for src in (
+                "volumeMounts: [{mountPropagation: "
+                "&mp Bidirectional}]\n",
+                "volumeMounts: [{mountPropagation: "
+                "!!str Bidirectional}]\n",
+                'volumeMounts: [{"mountPropagation": '
+                "Bidirectional}]\n",
+                "volumeMounts: [{'mountPropagation': "
+                '"Bidirectional"}]\n',
+                "volumeMounts:\n"
+                "  - mountPropagation: &mp !!str Bidirectional\n"):
+            with self.subTest(source=src):
+                self.assertEqual(len(kub20(src)), 1)
+        # A ConfigMap data:/stringData:/binaryData: payload is
+        # text, not a volumeMount, and a string merely quoting the
+        # pair stays silent.
+        for src in (
+                "kind: ConfigMap\nstringData:\n"
+                "  mountPropagation: Bidirectional\n",
+                "kind: ConfigMap\n"
+                "binaryData: {mountPropagation: Bidirectional}\n",
+                "kind: ConfigMap\n"
+                "data: {mountPropagation: Bidirectional}\n",
+                "volumeMounts: [{note: 'mountPropagation: "
+                "\"Bidirectional\"'}]\n",
+                "volumeMounts: [{mountPropagation: "
+                "&mp HostToContainer}]\n"):
+            with self.subTest(source=src):
+                self.assertEqual(len(kub20(src)), 0)
+
 
 
 class TestTf020(unittest.TestCase):
