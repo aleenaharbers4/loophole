@@ -379,8 +379,11 @@ LANG_BY_EXT = {
     # C# script (dotnet-script, Azure Functions run.csx) — real C#
     ".cshtml": "cs", ".razor": "cs",      # Razor views scanned as C# (issue #848)
     ".aspx": "cs", ".ascx": "cs", ".ashx": "cs", ".asmx": "cs",
-    # ASP.NET Web Forms pages/controls/handlers/services carry inline
-    # C# in <script runat="server"> — legacy apps, where old vulns live
+    ".asax": "cs", ".master": "cs",
+    # ASP.NET Web Forms pages/controls/handlers/services, the
+    # Global.asax application file and .master master pages carry
+    # inline C# in <script runat="server"> — legacy apps, where
+    # old vulns live
     ".rs": "rs",                        # Rust (issue #43)
     ".tf": "tf", ".tfvars": "tf",         # Terraform; .tfvars variable
     # files routinely hold the secrets themselves
