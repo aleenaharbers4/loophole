@@ -28795,6 +28795,51 @@ class TestKubernetesRunAsRootValues(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(self._kub005_lines(source), [])
 
+    def test_anchored_tagged_and_quoted_key_flow_fires(self):
+        # An anchor/tag prefix on the flow value (or on the flow
+        # mapping itself) and a quoted flow key do not hide the
+        # setting, mirroring KUB012/KUB016; block form accepts an
+        # anchor and a tag together.
+        cases = [
+            ("securityContext: {runAsUser: &root 0}\n", [1]),
+            ("securityContext: {runAsNonRoot: !!bool false}\n", [1]),
+            ('securityContext: {"runAsUser": 0}\n', [1]),
+            ("securityContext: {'runAsNonRoot': false}\n", [1]),
+            ("containers: [{securityContext: "
+             '{"runAsUser": &root 0}}]\n', [1]),
+            ("securityContext: &sc {runAsUser: 0}\n", [1]),
+            ("securityContext:\n"
+             "  runAsUser: &root !!int 0\n"
+             "  runAsNonRoot: !!bool &nr false\n", [2, 3]),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub005_lines(source), expected)
+
+    def test_configmap_payloads_and_quoted_values_stay_silent(self):
+        cases = [
+            # A ConfigMap data:/stringData:/binaryData: payload is
+            # text, not a pod spec (block and flow form alike).
+            "kind: ConfigMap\ndata:\n  securityContext:\n"
+            "    runAsUser: 0\n",
+            "kind: ConfigMap\n"
+            "stringData: {securityContext: {runAsUser: 0}}\n",
+            "kind: ConfigMap\nbinaryData:\n  runAsNonRoot: false\n",
+            # Quoted flow values are strings, not the
+            # integer/boolean, and a string merely quoting the
+            # pair stays silent.
+            'securityContext: {runAsUser: "0", '
+            "runAsNonRoot: 'false'}\n",
+            'securityContext: {note: "runAsUser: 0"}\n',
+            "securityContext: {'note': 'runAsNonRoot: false'}\n",
+            # Anchored/tagged safe values stay silent.
+            "securityContext: {runAsUser: &u 10001, "
+            "runAsNonRoot: !!bool true}\n",
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub005_lines(source), [])
+
 
 class TestKestrelDisabledTimeouts(unittest.TestCase):
     def test_disabled_limits_and_inert_examples(self):
