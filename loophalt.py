@@ -32387,28 +32387,48 @@ def rule_KUB005(ctx):
     naming the unsafe form (``runAsUser: 10001 # runAsUser: 0``), on
     the pair quoted as another key's string value, and inside a
     ConfigMap text block. Those stay silent now; the block form, the
-    flow form (``securityContext: {runAsUser: 0}``, quoted strings
-    inside it stripped first) and a flow mapping wrapped across
-    lines still fire. A quoted ``"0"`` / ``"false"`` is a string, not
-    the integer/boolean, so it stays silent; an anchor/tag prefix
-    (``&root 0``, ``!!bool false``) does not hide the value.
+    flow form (``securityContext: {runAsUser: 0}``, also nested in a
+    flow ``containers:`` list) and a flow mapping wrapped across
+    lines still fire. An anchor/tag prefix on the value -- in block
+    form (``&root !!int 0``), in flow form (``{runAsUser: &root 0}``)
+    or on the flow mapping itself -- does not hide it, and a quoted
+    flow key (``{"runAsUser": 0}``) still counts; quoted strings
+    naming the pair are blanked first, so a string value merely
+    quoting the setting cannot fire. A quoted ``"0"`` / ``"false"``
+    is a string, not the integer/boolean, so it stays silent. A
+    ConfigMap data:/stringData:/binaryData: payload is text, not a
+    pod spec.
     """
     out = []
+    anchor = r"(?:(?:&[\w-]+|!!?\w+)\s+)*"
+    root_pair = (r"(?:^|[,{]\s*)[\"']?runAsUser[\"']?\s*:\s*" + anchor +
+                 r"0\s*(?=[,}]|$)")
+    non_root_pair = (r"(?:^|[,{]\s*)[\"']?runAsNonRoot[\"']?\s*:\s*" +
+                     anchor + r"(?:false|False|FALSE)\s*(?=[,}]|$)")
     for i, path, value in _yaml_block_values(ctx):
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
         root_user = non_root_off = False
         if path and path[-1] in ("runAsUser", "runAsNonRoot"):
-            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "",
+            scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
                             value.strip()).rstrip(",")
             root_user = path[-1] == "runAsUser" and scalar == "0"
             non_root_off = (path[-1] == "runAsNonRoot"
                             and scalar in ("false", "False", "FALSE"))
         if "{" in value:
-            flow = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:[^']|'')*'", "''",
-                          value)
-            root_user = root_user or bool(
-                re.search(r"\brunAsUser\s*:\s*0\b", flow))
-            non_root_off = non_root_off or bool(re.search(
-                r"\brunAsNonRoot\s*:\s*(?:false|False|FALSE)\b", flow))
+            # Blank only quoted strings naming the pair (they contain
+            # a colon or a space); a quoted key stays visible, and a
+            # quoted "0"/"false" value cannot match the unquoted
+            # value the pairs require.
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", value)
+            root_user = root_user or bool(re.search(root_pair, flow))
+            non_root_off = non_root_off or bool(
+                re.search(non_root_pair, flow))
         if root_user:
             out.append(ctx.hit(
                 "KUB005", "medium", "Container runs as root (runAsUser: 0)",
