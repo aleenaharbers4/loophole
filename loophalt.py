@@ -32338,31 +32338,45 @@ def rule_KUB004(ctx):
 
 
 def rule_KUB020(ctx):
-    """Kubernetes volumeMount with mountPropagation: Bidirectional."""
+    """Kubernetes volumeMount with mountPropagation: Bidirectional.
+
+    Block form (``mountPropagation: Bidirectional``) and flow form
+    (``volumeMounts: [{mountPropagation: Bidirectional}]``) alike,
+    mirroring KUB012/KUB016: an anchor/tag prefix on the value, in
+    either form, does not hide it, and a quoted flow key or value
+    still counts. The flow key must be a flow-mapping key (after
+    ``{`` or ``,``), and quoted strings naming the pair are blanked
+    first, so a string value merely quoting the setting cannot
+    fire. A ConfigMap data:/stringData:/binaryData: payload is
+    text, not a volumeMount.
+    """
     out = []
+    pair = (r"(?:^|[,{]\s*)[\"']?mountPropagation[\"']?\s*:\s*"
+            r"(?:(?:&[\w-]+|!!?\w+)\s+)*"
+            r"[\"']?Bidirectional[\"']?\s*(?=[,}]|$)")
     for number, path, value in _yaml_block_values(ctx):
-        # A ConfigMap data: payload naming the setting is text, not a
-        # volumeMount; commented-out lines never reach here.
-        if "data" in path:
+        # A ConfigMap data:/stringData:/binaryData: payload naming
+        # the setting is text, not a volumeMount; commented-out
+        # lines never reach here.
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
             continue
         fire = False
         if path and path[-1] == "mountPropagation":
-            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "",
+            scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
                             value.strip())
             fire = scalar.strip("\"'").rstrip(",") == "Bidirectional"
         elif "{" in value:
-            # Flow form: volumeMounts: [{mountPropagation: Bidirectional}]
-            # Quoted strings are stripped first so the pair named only
-            # inside a string stays silent; a quoted scalar value
-            # (mountPropagation: "Bidirectional") still counts.
-            flow = re.sub(r"\"(?:\\.|[^\"\\])*\"|'[^']*'", "''",
-                          value)
-            fire = bool(
-                re.search(r"\bmountPropagation\s*:\s*Bidirectional\b",
-                          flow)
-                or re.search(
-                    r"\bmountPropagation\s*:\s*[\"']Bidirectional[\"']",
-                    value))
+            # Flow form: volumeMounts: [{mountPropagation:
+            # Bidirectional}]. Blank only quoted strings naming the
+            # pair (they contain a colon or a space); a quoted key
+            # or value stays visible.
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", value)
+            fire = re.search(pair, flow) is not None
         if fire:
             out.append(ctx.hit(
                 "KUB020", "high",
