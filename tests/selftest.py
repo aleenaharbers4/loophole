@@ -8504,6 +8504,41 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .master should count as scanned")
 
+    def test_cakephp_templates_are_scanned_as_php(self):
+        """A CakePHP .ctp template was never scanned.
+
+        CakePHP views use .ctp (older apps .thtml) and hold inline
+        PHP, but neither extension had a LANG_BY_EXT entry, so a
+        template was skipped entirely while the same code in a .php
+        file fired EVAL001 and SEC002 — unlike .phtml views and
+        .erb templates, which already scan. A clean template must
+        still count as scanned with no findings.
+        """
+        body = ("<?php $password = \"Sup3rSecretPassw0rd!\"; "
+                "eval($_GET['x']); ?>\n"
+                "<h1><?= $title ?></h1>\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            for ext in ("ctp", "thtml"):
+                vuln = os.path.join(tmp, "view." + ext)
+                with open(vuln, "w") as fh:
+                    fh.write(body)
+                _code, data = scan_json(vuln)
+                rules = [f["rule_id"] for f in data["findings"]]
+                self.assertIn("EVAL001", rules,
+                              "." + ext + " file was not scanned as PHP")
+                self.assertIn("SEC002", rules,
+                              "." + ext + " file was not scanned as PHP")
+                self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.ctp")
+            with open(clean, "w") as fh:
+                fh.write("<h1><?= h($title) ?></h1>\n")
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .ctp file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .ctp file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
