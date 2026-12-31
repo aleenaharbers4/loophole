@@ -31753,34 +31753,45 @@ def rule_KUB014(ctx):
     Block form (``appArmorProfile:`` / ``type: Unconfined``, an
     anchor/tag prefix on the scalar does not hide it) and flow form
     (``appArmorProfile: {type: Unconfined}``, also nested inside a
-    flow ``securityContext``) alike, mirroring KUB017. The flow
-    ``type`` must be a flow-mapping key (after ``{`` or ``,``), and
-    quoted strings naming the pair are blanked first, so a string
-    value merely quoting the setting cannot fire; a quoted type
-    value (``type: 'Unconfined'``) still counts.
+    flow ``securityContext`` or ``containers:`` list) alike,
+    mirroring KUB007/KUB012. The flow ``type`` must sit inside the
+    ``appArmorProfile`` mapping as a flow-mapping key (after ``{``
+    or ``,``), an anchor/tag prefix on that mapping or on the type
+    value does not hide it, and quoted strings naming the pair are
+    blanked first, so a string value merely quoting the setting
+    cannot fire; a quoted key or type value
+    (``type: 'Unconfined'``) still counts. A ConfigMap
+    data:/stringData:/binaryData: payload is text, not a pod spec.
     """
     out = []
-    flow_type = (r"(?:^|[,{]\s*)[\"']?type[\"']?\s*:\s*"
-                 r"[\"']?Unconfined[\"']?\s*(?=[,}])")
+    anchor = r"(?:(?:&[\w-]+|!!?\w+)\s+)*"
+    pair = (r"[\"']?type[\"']?\s*:\s*" + anchor +
+            r"[\"']?Unconfined[\"']?\s*(?=[,}])")
+    flow_pair = r"(?:^|[,{]\s*)" + pair
     for number, path, value in _yaml_block_values(ctx):
-        scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
+        scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                        value.strip())
         unsafe = (path[-2:] == ("appArmorProfile", "type")
                   and scalar.strip("\"'") == "Unconfined")
-        if not unsafe and path and path[-1] in ("appArmorProfile",
-                                                "securityContext") \
-                and scalar.startswith("{"):
+        if not unsafe and "{" in scalar:
             flow = re.sub(
                 r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
                 lambda m: m.group(0)
                 if not any(c in m.group(0)[1:-1] for c in ": ")
                 else "''", scalar)
-            if path[-1] == "appArmorProfile":
-                unsafe = re.search(flow_type, flow) is not None
+            if path and path[-1] == "appArmorProfile":
+                unsafe = re.search(flow_pair, flow) is not None
             else:
+                # Nested flow: containers: [{securityContext:
+                # {appArmorProfile: {type: Unconfined}}}] -- the
+                # pair must sit inside the appArmorProfile
+                # mapping, not merely somewhere else on the line.
                 unsafe = re.search(
-                    r"\bappArmorProfile\s*:\s*\{[^{}]*?"
-                    r"[\"']?type[\"']?\s*:\s*"
-                    r"[\"']?Unconfined[\"']?\s*(?=[,}])",
+                    r"[\"']?appArmorProfile[\"']?\s*:\s*" + anchor +
+                    r"\{[^{}]*?(?:[,{]\s*)?(?<![\w-])" + pair,
                     flow) is not None
         if unsafe:
             out.append(ctx.hit(
