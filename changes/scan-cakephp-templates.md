@@ -1,0 +1,1 @@
+- Scan CakePHP templates (`.ctp`, and the older `.thtml`) as PHP — the views hold inline PHP but were skipped entirely, so `eval()` on request input and hardcoded secrets in them were invisible while the same code in a `.php` file fired.
