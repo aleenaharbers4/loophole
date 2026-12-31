@@ -28151,6 +28151,56 @@ class TestKubernetesBooleanSettings(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(self._kub_hits(source), [])
 
+    def test_configmap_payloads_and_flow_spellings(self):
+        # A ConfigMap data:/stringData:/binaryData: payload naming
+        # the setting is text, not a pod spec (mirroring
+        # KUB005/KUB012); a quoted flow key and an anchor/tag
+        # prefix on the flow value do not hide a real setting,
+        # and a longer hyphenated key ending in the setting's
+        # name is a different key.
+        cases = [
+            ("kind: ConfigMap\ndata:\n  privileged: true\n", []),
+            ("kind: ConfigMap\ndata: {privileged: true}\n", []),
+            ("kind: ConfigMap\nstringData:\n"
+             "  hostNetwork: true\n", []),
+            ("kind: ConfigMap\nbinaryData:\n"
+             "  allowPrivilegeEscalation: true\n", []),
+            ('securityContext: {"privileged": true}\n',
+             [("KUB001", 1)]),
+            ("securityContext: {'privileged': true}\n",
+             [("KUB001", 1)]),
+            ("securityContext: {privileged: &p true}\n",
+             [("KUB001", 1)]),
+            ("securityContext: {privileged: !!bool true}\n",
+             [("KUB001", 1)]),
+            ("securityContext:\n  privileged: &p !!bool true\n",
+             [("KUB001", 2)]),
+            ("securityContext: {my-privileged: true}\n", []),
+            ('securityContext: {privileged: "true"}\n', []),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub_hits(source), expected)
+        # The same helper judges KUB009/KUB019, so their ConfigMap
+        # payloads stay silent too.
+        for source, rule_id in [
+                ("kind: ConfigMap\nbinaryData:\n"
+                 "  automountServiceAccountToken: true\n", "KUB009"),
+                ("kind: ConfigMap\ndata:\n  spec:\n"
+                 "    hostUsers: true\n", "KUB019"),
+                ("spec: {hostUsers: &h true}\n", "KUB019")]:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings
+                        if f["rule_id"] == rule_id]
+                self.assertEqual(
+                    len(hits), 1 if rule_id == "KUB019"
+                    and "ConfigMap" not in source else 0)
+
 
 class TestKubernetesHostProcess(unittest.TestCase):
     """Issue #1061: KUB015 — windowsOptions hostProcess: true."""
