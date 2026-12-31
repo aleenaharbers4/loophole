@@ -31921,24 +31921,43 @@ def _kub_true_lines(ctx, keys):
     (``privileged: false # privileged: true``), on the pair quoted
     as another key's string value, and inside a ConfigMap text
     block. Those stay silent now; the block form, the flow form
-    (``securityContext: {privileged: true}``, quoted strings inside
-    it stripped first) and a flow mapping wrapped across lines
-    still fire. A quoted ``"true"`` is a string, not a boolean, so
-    it stays silent; an anchor/tag prefix (``&p true``,
-    ``!!bool true``) does not hide the boolean.
+    (``securityContext: {privileged: true}``) and a flow mapping
+    wrapped across lines still fire. A quoted ``"true"`` is a
+    string, not a boolean, so it stays silent; an anchor/tag prefix
+    (``&p true``, ``!!bool true``, also combined, in either form)
+    does not hide the boolean, and a quoted flow key
+    (``{"privileged": true}``) still counts. The flow key must be
+    a flow-mapping key (after ``{``, ``[`` or ``,``), so a longer
+    hyphenated key merely ending in the setting's name
+    (``my-privileged: true``) cannot fire, and quoted strings
+    naming the pair are blanked first. A ConfigMap
+    data:/stringData:/binaryData: payload is text, not a pod spec.
     """
     lines = []
     for number, path, value in _yaml_block_values(ctx):
+        if any(key in ("data", "stringData", "binaryData")
+               for key in path):
+            continue
         if path and path[-1] in keys:
-            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
+            scalar = re.sub(r"^(?:(?:&[\w-]+|!!?\w+)\s+)+", "",
+                            value.strip())
             if scalar.rstrip(",") in ("true", "True", "TRUE"):
                 lines.append(number)
                 continue
         if "{" in value:
-            flow = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:[^']|'')*'", "''",
-                          value)
-            if any(re.search(r"\b" + key +
-                             r"\s*:\s*(?:true|True|TRUE)\b", flow)
+            # Blank only quoted strings naming the pair (they
+            # contain a colon or a space); a quoted key stays
+            # visible, and a quoted "true" value cannot match the
+            # unquoted boolean the pair requires.
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'(?:[^']|'')*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", value)
+            if any(re.search(
+                    r"(?:^|[,{\[]\s*)[\"']?" + key + r"[\"']?\s*:\s*"
+                    r"(?:(?:&[\w-]+|!!?\w+)\s+)*"
+                    r"(?:true|True|TRUE)\s*(?=[,}]|$)", flow)
                    for key in keys):
                 lines.append(number)
     return lines
