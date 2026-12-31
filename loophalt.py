@@ -369,6 +369,8 @@ LANG_BY_EXT = {
     ".php3": "php", ".php4": "php", ".php5": "php", ".phps": "php",
     # legacy versioned extensions still execute on old hosts
     # (and .phps serves the source) — where old vulns live
+    ".ctp": "php", ".thtml": "php",       # CakePHP templates (.thtml
+    # is the pre-1.2 name) hold inline PHP, like .phtml views
     ".rb": "rb", ".erb": "rb",  # ERB templates scanned as plain Ruby text
     ".rake": "rb", ".gemspec": "rb",    # plain Ruby under another name
     ".vue": "js", ".svelte": "js",      # single-file components: only
