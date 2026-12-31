@@ -27566,7 +27566,31 @@ class TestKubernetesAppArmor(unittest.TestCase):
                  # type: under another profile, stays silent.
                  ('appArmorProfile: {note: "type: Unconfined", type: RuntimeDefault}\n', 0),
                  ('securityContext: {note: "appArmorProfile: {type: Unconfined}"}\n', 0),
-                 ('seccompProfile: {type: Unconfined}\n', 0)]
+                 ('seccompProfile: {type: Unconfined}\n', 0),
+                 # A ConfigMap data:/stringData:/binaryData:
+                 # payload naming the setting is text, not a pod
+                 # spec (mirroring KUB007/KUB012), while an
+                 # anchor/tag prefix on the flow mapping or the
+                 # type value, a quoted appArmorProfile key, and
+                 # nesting inside a flow containers: list do not
+                 # hide a real setting.
+                 ('kind: ConfigMap\ndata:\n  appArmorProfile:\n'
+                  '    type: Unconfined\n', 0),
+                 ('kind: ConfigMap\ndata: '
+                  '{appArmorProfile: {type: Unconfined}}\n', 0),
+                 ('stringData:\n  appArmorProfile:\n'
+                  '    type: Unconfined\n', 0),
+                 ('binaryData:\n  appArmorProfile:\n'
+                  '    type: Unconfined\n', 0),
+                 ('appArmorProfile: {type: &t Unconfined}\n', 1),
+                 ('appArmorProfile: {type: !!str Unconfined}\n', 1),
+                 ('appArmorProfile:\n  type: &t !!str Unconfined\n', 1),
+                 ('spec:\n  containers: [{securityContext: '
+                  '{appArmorProfile: {type: Unconfined}}}]\n', 1),
+                 ('securityContext: {"appArmorProfile": '
+                  '{type: Unconfined}}\n', 1),
+                 ('securityContext: {appArmorProfile: &a '
+                  '{type: Unconfined}}\n', 1)]
         for source, expected in cases:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
                 path = os.path.join(directory, "pod.yaml")
