@@ -3991,7 +3991,11 @@ class TestFixtures(unittest.TestCase):
         still fire. A registry port is not a tag either:
         localhost:5000/python is untagged and
         localhost:5000/python:latest is :latest, while a pinned tag
-        or digest behind a port stays silent."""
+        or digest behind a port stays silent. A later FROM naming an
+        earlier AS stage, and a templated reference whose last
+        segment carries the variable, stay silent too, while an
+        explicit :latest or a plain untagged segment behind a
+        variable registry still fires."""
         digest = ("sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b93"
                   "4ca495991b7852b855")
         silent = {
@@ -4009,6 +4013,23 @@ class TestFixtures(unittest.TestCase):
             "digest-pinned latest behind a registry port":
                 f"FROM localhost:5000/python:latest@{digest}\n"
                 "USER app\n",
+            "later stage named by AS alias":
+                "FROM python:3.12 AS builder\nUSER app\n"
+                "FROM builder\nUSER app\n",
+            "stage alias is case-insensitive":
+                "FROM python:3.12 AS Builder\nUSER app\n"
+                "FROM BUILDER\nUSER app\n",
+            "stage behind a digest-pinned alias":
+                f"FROM python:latest@{digest} AS base\nUSER app\n"
+                "FROM base\nUSER app\n",
+            "templated base image":
+                "FROM ${BASE_IMAGE}\nUSER app\n",
+            "bare variable base image with alias":
+                "FROM $BASE_IMAGE AS base\nUSER app\n",
+            "templated last path segment":
+                "FROM registry.example.com/${IMAGE}\nUSER app\n",
+            "templated tag":
+                "FROM python:${TAG}\nUSER app\n",
         }
         firing = {
             "bare latest": "FROM python:latest\nUSER app\n",
@@ -4022,6 +4043,15 @@ class TestFixtures(unittest.TestCase):
             "untagged namespaced behind a registry port":
                 "FROM registry.example.com:5000/team/python\n"
                 "USER app\n",
+            "stage name with no earlier stage":
+                "FROM builder\nUSER app\n",
+            "variable registry, plain untagged image":
+                "FROM ${REGISTRY}/python\nUSER app\n",
+            "explicit latest behind a variable image":
+                "FROM ${IMAGE}:latest\nUSER app\n",
+            "stage alias does not pin a tagged latest":
+                "FROM python:3.12 AS builder\nUSER app\n"
+                "FROM builder:latest\nUSER app\n",
         }
         for name, source in silent.items():
             with self.subTest(case=name):
