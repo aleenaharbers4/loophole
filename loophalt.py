@@ -33015,8 +33015,16 @@ def rule_XSS008(ctx):
 # store the value in exactly the same place. The direct property /
 # bracket forms must be assignments -- reading, comparing or deleting
 # localStorage.token stores nothing (getItem('token') already stayed
-# silent), so only = / += fire there.
-_LS001_KEY = r"(?:token|jwt|secret|password|passwd|auth|session|api[_-]?key)"
+# silent), so only = / += fire there. The keyword must end a name
+# segment: a following lowercase letter means it is only the start
+# of a longer, non-secret word (author, tokenizer, secretary), so
+# those keys stay silent -- the same whole-segment judgement
+# DOCK003 makes for TOKENIZER -- while authToken (capital next),
+# access_token (separator next) and token2 (digit next) still fire.
+# The lookahead is case-sensitive ((?-i:...)) even though the
+# keyword itself matches case-insensitively.
+_LS001_KEY = (r"(?:token|jwt|secret|password|passwd|auth|session|"
+              r"api[_-]?key)(?!(?-i:[a-z]))")
 _LS001_PATS = [
     re.compile(
         r"\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\(\s*"

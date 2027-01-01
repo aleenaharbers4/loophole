@@ -29543,7 +29543,11 @@ class TestLs001DirectPropertyWrite(unittest.TestCase):
     A backtick or capitalised setItem key fires too. Reading,
     comparing, deleting or removeItem-ing the key stores nothing
     and stays silent, as do non-secret keys and the same text in a
-    comment or string; a live template interpolation still fires."""
+    comment or string; a live template interpolation still fires.
+    A key that merely starts with a keyword (author, tokenizer,
+    secretary) is not secret-named and stays silent, while a
+    keyword ending a segment (author_token, tokenValue, sessionId)
+    still fires."""
 
     def test_direct_writes_fire_and_reads_stay_silent(self):
         cases = [
@@ -29561,6 +29565,18 @@ class TestLs001DirectPropertyWrite(unittest.TestCase):
             ("globalThis.sessionStorage['refreshToken'] = token;\n", 1),
             ("localStorage.token += suffix;\n", 1),
             ("const note = `${localStorage.token = token}`;\n", 1),
+            ("localStorage.authorToken = token;\n", 1),
+            ("localStorage.setItem('author_token', token);\n", 1),
+            ("localStorage.setItem('tokenValue', token);\n", 1),
+            ("sessionStorage.sessionId = sid;\n", 1),
+            ("localStorage['apiKey'] = key;\n", 1),
+            ("localStorage.author = name;\n", 0),
+            ("localStorage.setItem('author', name);\n", 0),
+            ("localStorage['author'] = name;\n", 0),
+            ("localStorage.tokenizer = model;\n", 0),
+            ("sessionStorage.setItem('tokenizer-settings', cfg);\n", 0),
+            ("sessionStorage.secretary = name;\n", 0),
+            ("localStorage.authentic = flag;\n", 0),
             ("localStorage.theme = 'dark';\n", 0),
             ("sessionStorage.setItem('theme', 'dark');\n", 0),
             ("localStorage.setItem(keyName, token);\n", 0),
