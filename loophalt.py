@@ -377,6 +377,8 @@ LANG_BY_EXT = {
     # their <script> blocks are scanned (issue #146)
     ".ejs": "js",                        # EJS templates scanned as plain
     # JS text, like .erb as Ruby — scriptlets hold real server-side JS
+    ".astro": "js",                      # Astro components: the ---
+    # frontmatter is server-side JS/TS, scanned as plain JS text
     ".cs": "cs", ".csx": "cs",             # C# (issue #42); .csx is
     # C# script (dotnet-script, Azure Functions run.csx) — real C#
     ".cshtml": "cs", ".razor": "cs",      # Razor views scanned as C# (issue #848)

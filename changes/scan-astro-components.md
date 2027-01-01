@@ -1,0 +1,1 @@
+- Scan Astro components (`.astro`) as JavaScript — the `---` frontmatter is server-side JS/TS but components were skipped entirely, so `eval()` on request input and hardcoded secrets in frontmatter were invisible while the same code in a `.js` file fired.

@@ -8569,6 +8569,43 @@ class TestFixtures(unittest.TestCase):
             self.assertEqual(data["summary"]["files_scanned"], 1,
                              "the .ctp file should count as scanned")
 
+    def test_astro_components_are_scanned_as_js(self):
+        """An Astro .astro component was never scanned.
+
+        Astro components open with a --- frontmatter block of
+        server-side JS/TS, but .astro had no LANG_BY_EXT entry, so a
+        component was skipped entirely while the same code in a .js
+        file fired EVAL001 and SEC002 — unlike .vue/.svelte single-file
+        components and .ejs templates, which already scan. A clean
+        component must still count as scanned with no findings.
+        """
+        body = ("---\n"
+                "const password = \"Sup3rSecretPassw0rd!\";\n"
+                "eval(Astro.url.searchParams.get(\"x\"));\n"
+                "---\n"
+                "<h1>Hello</h1>\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            vuln = os.path.join(tmp, "page.astro")
+            with open(vuln, "w") as fh:
+                fh.write(body)
+            _code, data = scan_json(vuln)
+            rules = [f["rule_id"] for f in data["findings"]]
+            self.assertIn("EVAL001", rules,
+                          ".astro file was not scanned as JS")
+            self.assertIn("SEC002", rules,
+                          ".astro file was not scanned as JS")
+            self.assertEqual(data["summary"]["files_scanned"], 1)
+
+            clean = os.path.join(tmp, "clean.astro")
+            with open(clean, "w") as fh:
+                fh.write("---\nconst title = \"Hello\";\n---\n"
+                         "<h1>{title}</h1>\n")
+            _code, data = scan_json(clean)
+            self.assertEqual(data["findings"], [],
+                             "a clean .astro file should report nothing")
+            self.assertEqual(data["summary"]["files_scanned"], 1,
+                             "the .astro file should count as scanned")
+
     def test_leaves_non_source_files_alone(self):
         """Issue #226: sniffing a shebang must not drag in files that
         are not source — a README, a Makefile and a shell script stay
