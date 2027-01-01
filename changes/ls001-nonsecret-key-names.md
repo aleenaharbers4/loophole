@@ -1,0 +1,1 @@
+- **LS001 non-secret key names fixed** — storage keys that merely start with a secret keyword (`author`, `tokenizer`, `secretary`) no longer fire in setItem, property or bracket form, while a keyword ending a name segment (`author_token`, `tokenValue`, `sessionId`, `authToken`) still fires; covered in the existing LS001 selftest cases.
