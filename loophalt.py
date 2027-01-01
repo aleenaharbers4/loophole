@@ -29750,13 +29750,37 @@ def rule_DOCK001(ctx):
 
 
 def rule_DOCK002(ctx):
-    """Base image unpinned or tagged :latest."""
+    """Base image unpinned or tagged :latest.
+
+    A ``FROM <stage>`` line naming an earlier stage (``FROM
+    python:3.12 AS builder`` ... ``FROM builder``) is not an image
+    pull at all, and a templated reference whose last path segment
+    carries a variable (``FROM ${BASE_IMAGE}``, ``FROM
+    registry/${IMAGE}``) may carry its tag in that variable -- the
+    same templated-reference silence KUB004 gives ``${...}`` /
+    ``{{ ... }}`` images. Both stay silent. An explicit ``:latest``
+    still fires even behind a variable registry, and a variable in
+    an earlier segment does not pin a plain untagged last segment
+    (``FROM ${REGISTRY}/python`` still fires).
+    """
     out = []
+    stages = set()
     for i, line in enumerate(ctx.lines, 1):
-        m = re.match(r"(?i)\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", line)
+        m = re.match(
+            r"(?i)\s*FROM\s+(?:--platform=\S+\s+)?(\S+)"
+            r"(?:\s+AS\s+([^\s#]+))?", line)
         if not m:
             continue
         image = m.group(1)
+        # Judge against the stages defined *before* this line, then
+        # record this line's own alias whatever the verdict: a later
+        # FROM <alias> is a stage reference even when this FROM
+        # itself fired or was digest-pinned.
+        is_stage = image.lower() in stages
+        if m.group(2):
+            stages.add(m.group(2).lower())
+        if is_stage:
+            continue
         # A digest pins the image whatever the tag says, and scratch
         # is the empty base image — neither is unpinned.
         if "@" in image or image.lower() == "scratch":
@@ -29776,7 +29800,8 @@ def rule_DOCK002(ctx):
                 "images.",
                 "Pin the base image to a specific version tag or, "
                 "better, a digest: FROM image:1.2.3@sha256:…"))
-        elif ":" not in last:
+        elif ":" not in last and "$" not in last \
+                and "{{" not in last:
             out.append(ctx.hit(
                 "DOCK002", "medium",
                 "Base image unpinned or :latest", i,
